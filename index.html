@@ -1,0 +1,2751 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>kira · 我的歌单</title>
+
+<!--
+  =====================================================================
+  单文件歌单模板 · 改这三处就能用
+  1) 文案与配色：下面的 CONFIG 对象，以及 :root 里的颜色变量
+  2) 两张图：<div id="bg"> 里的 background-image，和 .hero 里的 <img src>
+  3) 歌单数据：点页面底部「导入 Excel」上传表格；或直接改下面的 DEMO_SONGS
+     Excel 表头固定四列：歌名 / 歌手 / 风格 / 风格2（风格2 可留空，多个用 / 分隔）
+  =====================================================================
+-->
+
+<link rel="preconnect" href="https://miaoda.feishu.cn">
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Serif+SC:wght@400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap">
+<script src="https://fastly.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+<style>
+  :root{
+    --ink:#1a1a1a;
+    --ink-soft:#3a3a3a;
+    --ink-mute:#6f6f6f;
+    --paper:#f6f6f6;
+    --white:#ffffff;
+    --glass:rgba(255,255,255,.72);
+    --glass-strong:rgba(255,255,255,.86);
+    --glass-line:rgba(255,255,255,.8);
+    --line:rgba(0,0,0,.08);
+    --shadow:0 10px 34px rgba(0,0,0,.14);
+    --shadow-sm:0 4px 14px rgba(0,0,0,.08);
+    --radius:22px;
+    --radius-sm:14px;
+    --hero-ink:#f6f6f6;
+    --hero-sub:rgba(255,255,255,.82);
+    --accent:#f4b6c2;
+    --accent-ink:#2a2224;
+    --bg-url:url('https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/FgnEbHqdGoGfPdx2ndLcLsrmnYe');
+    --bg-url-mobile:url('https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/IaBobZi4zoMDXsxRrjzc7PyHncf');
+    --display:'Noto Serif SC','Songti SC','PingFang SC','Microsoft YaHei',serif;
+    --body:'Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif;
+  }
+
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;}
+  body{overflow-x:hidden;}
+  body{
+    font-family:var(--body);
+    color:var(--ink);
+    min-height:100vh;
+    overflow-x:hidden;
+    background:#dcdcdc;
+  }
+
+  /* ===== 固定背景（滚动时不动） ===== */
+  #bg{
+    position:fixed;
+    inset:0;
+    z-index:-2;
+    background-image:var(--bg-url);
+    background-size:cover;
+    background-position:center;
+    background-repeat:no-repeat;
+  }
+  #bg::after{
+    content:"";
+    position:absolute;
+    inset:0;
+    background:linear-gradient(180deg,rgba(6,6,8,.46),rgba(6,6,8,.34) 42%,rgba(6,6,8,.62));
+  }
+
+  .wrap{
+    max-width:600px;
+    margin:0 auto;
+    padding:30px 18px 72px;
+    position:relative;
+    z-index:1;
+  }
+
+  @media (max-width:640px){
+    #bg{background-image:var(--bg-url-mobile);}
+  }
+
+  /* ===== 头部 ===== */
+  .hero{
+    text-align:center;
+    color:var(--hero-ink);
+    padding:10px 0 26px;
+  }
+  .avatar-ring{
+    width:112px;
+    height:112px;
+    margin:0 auto 20px;
+    border-radius:50%;
+    padding:3px;
+    background:linear-gradient(160deg,rgba(255,255,255,.85),rgba(255,255,255,.24));
+    box-shadow:0 8px 26px rgba(0,0,0,.24);
+  }
+  .avatar-ring img{
+    width:100%;
+    height:100%;
+    border-radius:50%;
+    object-fit:cover;
+    display:block;
+  }
+  .hero h1{
+    font-family:var(--display);
+    font-weight:600;
+    font-size:30px;
+    letter-spacing:.22em;
+    text-indent:.22em;
+    margin:0 0 12px;
+    text-shadow:0 2px 18px rgba(0,0,0,.45);
+  }
+  .hero p{
+    margin:0;
+    font-size:13px;
+    font-weight:300;
+    letter-spacing:.08em;
+    line-height:1.9;
+    color:var(--hero-sub);
+  }
+  .count-pill{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    margin-top:18px;
+    padding:6px 15px;
+    font-size:12px;
+    letter-spacing:.06em;
+    color:var(--ink-soft);
+    background:rgba(255,255,255,.52);
+    border:1px solid rgba(255,255,255,.62);
+    border-radius:999px;
+    backdrop-filter:blur(18px) saturate(160%);
+    -webkit-backdrop-filter:blur(18px) saturate(160%);
+    box-shadow:var(--shadow-sm);
+  }
+  .count-pill strong{
+    font-family:var(--display);
+    font-size:14px;
+    font-weight:600;
+  }
+  /* ===== 玻璃卡片通用 ===== */
+  .card{
+    background:var(--glass);
+    border:1px solid var(--glass-line);
+    border-radius:var(--radius);
+    backdrop-filter:blur(20px) saturate(170%);
+    -webkit-backdrop-filter:blur(20px) saturate(170%);
+    box-shadow:var(--shadow);
+  }
+
+  /* ===== 搜索 ===== */
+  .search-row{
+    display:flex;
+    align-items:stretch;
+    gap:8px;
+  }
+  .search-box{
+    display:flex;
+    align-items:center;
+    gap:9px;
+    flex:1;
+    min-width:0;
+    padding:11px 15px;
+    border-radius:15px;
+  }
+  .random-btn.fav-open{margin-top:10px;}
+  .fav-open .fheart{font-size:15px;line-height:1;color:#d5466f;}
+  .fav-open em{
+    font-style:normal;
+    font-size:12px;
+    letter-spacing:.04em;
+    color:#c9466c;
+    font-variant-numeric:tabular-nums;
+  }
+  .fav-open.on .fheart{color:#e0345f;}
+  .fav-mini{
+    font-size:11px;
+    letter-spacing:.04em;
+    color:var(--ink-mute);
+  }
+  .fav-mini em{font-style:normal;color:#c9466c;font-variant-numeric:tabular-nums;}
+
+  /* ===== 随机结果 ===== */
+  .random-result{
+    margin-top:12px;
+    padding:0 18px;
+    max-height:0;
+    overflow:hidden;
+    opacity:0;
+    text-align:center;
+    transition:max-height .38s ease,opacity .3s ease,padding .38s ease;
+  }
+  .random-result.show{
+    max-height:240px;
+    opacity:1;
+    padding:18px;
+    animation:pop .38s ease;
+  }
+  @keyframes pop{
+    from{transform:scale(.96);opacity:0;}
+    to{transform:scale(1);opacity:1;}
+  }
+  .rname{
+    font-family:var(--display);
+    font-size:22px;
+    font-weight:600;
+    letter-spacing:.06em;
+    margin-bottom:5px;
+  }
+  .rmeta{
+    font-size:12px;
+    color:var(--ink-mute);
+    letter-spacing:.04em;
+    margin-bottom:11px;
+  }
+  .rtip{
+    margin-top:11px;
+    font-size:11px;
+    color:var(--ink-mute);
+    letter-spacing:.06em;
+  }
+
+  /* ===== 点歌浮层 ===== */
+  .modal{
+    position:fixed;
+    inset:0;
+    z-index:120;
+    display:none;
+    align-items:center;
+    justify-content:center;
+    padding:24px;
+    background:rgba(0,0,0,.42);
+    backdrop-filter:blur(6px);
+    -webkit-backdrop-filter:blur(6px);
+  }
+  .modal.show{display:flex;}
+  .modal-card{
+    width:100%;
+    max-width:336px;
+    padding:22px 20px 18px;
+    text-align:center;
+    background:rgba(255,255,255,.95);
+    border:1px solid rgba(255,255,255,.7);
+    border-radius:22px;
+    box-shadow:0 20px 50px rgba(0,0,0,.3);
+    animation:pop .3s ease;
+  }
+  .m-title{
+    font-size:11px;
+    letter-spacing:.2em;
+    color:var(--ink-mute);
+  }
+  .m-song{
+    display:flex;
+    flex-direction:column;
+    gap:5px;
+    margin:12px 0 2px;
+  }
+  .m-song b{
+    font-family:var(--display);
+    font-size:21px;
+    font-weight:600;
+    letter-spacing:.04em;
+    color:var(--ink);
+  }
+  .m-song span{
+    font-size:11px;
+    letter-spacing:.04em;
+    color:var(--ink-mute);
+  }
+  .m-text{
+    width:100%;
+    height:52px;
+    margin:14px 0 2px;
+    padding:10px 12px;
+    resize:none;
+    border:1px solid rgba(0,0,0,.08);
+    border-radius:12px;
+    background:rgba(0,0,0,.035);
+    font-family:inherit;
+    font-size:12px;
+    line-height:1.7;
+    color:var(--ink-soft);
+  }
+  .m-input{
+    width:100%;
+    height:40px;
+    margin:14px 0 2px;
+    padding:0 12px;
+    border:1px solid rgba(0,0,0,.08);
+    border-radius:12px;
+    background:rgba(0,0,0,.035);
+    font-family:inherit;
+    font-size:12px;
+    color:var(--ink);
+    outline:none;
+  }
+  .m-input::placeholder{color:var(--ink-mute);}
+  .m-note{
+    margin-top:8px;
+    font-size:10px;
+    letter-spacing:.04em;
+    color:var(--ink-mute);
+    min-height:14px;
+  }
+  .m-note.err{color:#b4544b;}
+  .m-note.ok{
+    display:inline-block;
+    margin-top:10px;
+    padding:7px 16px;
+    border-radius:999px;
+    background:var(--ink);
+    color:#fff;
+    font-size:12.5px;
+    font-weight:500;
+    letter-spacing:.1em;
+    min-height:0;
+    box-shadow:0 6px 22px rgba(28,28,27,.32);
+    animation:pop .34s cubic-bezier(.22,1.2,.36,1);
+  }
+  @keyframes pop{
+    0%{opacity:0;transform:translateY(6px) scale(.9);}
+    100%{opacity:1;transform:translateY(0) scale(1);}
+  }
+  /* 管理视图 */
+  .admin{margin-top:16px;padding:16px;}
+  .admin-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    margin-bottom:8px;
+  }
+  .admin-more{
+    display:inline-block;margin-top:12px;font-size:12.5px;
+    color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line);padding-bottom:2px;
+  }
+  .admin-more:hover{border-color:var(--ink);}
+  .admin-cfg{
+    margin-top:14px;border-top:1px solid var(--line);padding-top:12px;
+  }
+  .admin-cfg summary{
+    font-size:12.5px;color:var(--ink-soft);cursor:pointer;letter-spacing:.02em;
+  }
+  .admin-cfg summary::marker{color:var(--ink-soft);}
+  .cfg-body{display:flex;flex-direction:column;gap:8px;padding-top:10px;}
+  .cfg-body input{
+    width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;
+    background:var(--field);color:var(--ink);font-size:13px;
+    font-family:inherit;outline:none;
+  }
+  .cfg-body input:focus{border-color:var(--ink-soft);}
+  .cfg-row{display:flex;gap:8px;}
+  .cfg-row button{
+    flex:1;padding:9px 10px;border:1px solid var(--line);border-radius:9px;
+    background:var(--field);color:var(--ink);font-size:13px;font-family:inherit;cursor:pointer;
+  }
+  .cfg-row button.ghost{color:var(--ink-soft);}
+  .cfg-msg{font-size:12px;color:var(--ink-soft);min-height:16px;}
+  .cfg-msg.err{color:#b4544b;}
+  .cfg-tip{margin:0;font-size:11.5px;line-height:1.6;color:var(--ink-faint);}
+  .admin-head span{font-size:12px;letter-spacing:.12em;color:var(--ink-soft);}
+  .admin-head button{
+    flex:none;padding:4px 11px;border:1px solid rgba(0,0,0,.1);border-radius:999px;
+    background:transparent;color:var(--ink-mute);font-family:inherit;font-size:10px;cursor:pointer;
+  }
+  .admin-row{
+    display:flex;
+    align-items:baseline;
+    gap:8px;
+    padding:8px 0;
+    border-top:1px solid rgba(0,0,0,.055);
+    font-size:12px;
+  }
+  .admin-row:first-child{border-top:0;}
+  .admin-row .at{flex:none;width:44px;font-size:10px;color:rgba(0,0,0,.32);font-variant-numeric:tabular-nums;}
+  .admin-row .asong{flex:none;max-width:38%;font-family:var(--display);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .admin-row .aartist{flex:none;max-width:26%;font-size:10px;color:var(--ink-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .admin-row .anote{flex:1;min-width:0;font-size:11px;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .admin-empty{padding:14px 2px 6px;font-size:11px;color:var(--ink-mute);letter-spacing:.04em;line-height:1.8;}
+
+  .m-actions{
+    display:flex;
+    gap:8px;
+    margin-top:10px;
+  }
+  .m-actions button{
+    flex:1;
+    padding:11px 0;
+    border:1px solid rgba(0,0,0,.1);
+    border-radius:12px;
+    background:#fff;
+    color:var(--ink);
+    font-family:inherit;
+    font-size:12px;
+    letter-spacing:.06em;
+    cursor:pointer;
+  }
+  .m-actions button.primary{
+    background:var(--ink);
+    border-color:var(--ink);
+    color:var(--paper);
+  }
+  .m-actions button.primary.done{
+    background:var(--ink);
+    border-color:var(--ink);
+    color:var(--paper);
+    letter-spacing:.08em;
+    box-shadow:0 6px 18px rgba(0,0,0,.18);
+  }
+  .m-actions button.primary.done::after{
+    content:" ✓";
+    font-size:.9em;
+    opacity:.85;
+  }
+  .m-tip{
+    margin-top:12px;
+    font-size:10px;
+    line-height:1.8;
+    letter-spacing:.03em;
+    color:var(--ink-mute);
+  }
+
+  /* ===== 列表 ===== */
+  .list-card{
+    margin-top:16px;
+    padding:8px 6px;
+  }
+  .list-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    padding:11px 14px 7px;
+  }
+  .result-count{
+    font-size:11px;
+    letter-spacing:.06em;
+    color:var(--ink-mute);
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  .fav-toggle{
+    flex:none;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    padding:7px 13px;
+    border:1px solid rgba(255,255,255,.5);
+    border-radius:999px;
+    background:rgba(255,255,255,.66);
+    color:#15171b;
+    font-size:11.5px;
+    font-weight:500;
+    font-family:inherit;
+    letter-spacing:.03em;
+    cursor:pointer;
+    box-shadow:0 1px 2px rgba(0,0,0,.10);
+    transition:background .2s,color .2s,border-color .2s,box-shadow .2s;
+  }
+  .fav-toggle:hover{background:rgba(255,255,255,.88);}
+  .fav-toggle::before{content:"♡";font-size:13px;color:#d5466f;}
+  .fav-toggle.on{background:#111318;border-color:#111318;color:#f6f7f9;box-shadow:0 3px 10px rgba(0,0,0,.35);}
+  .fav-toggle.on::before{content:"♥";}
+  .fav-toggle em{font-style:normal;font-size:10.5px;color:#d5466f;font-variant-numeric:tabular-nums;}
+  .fav-toggle.on em{color:#f2a3b7;}
+  /* ===== 我的收藏（独立区） ===== */
+  .foot-ver{
+    margin-top:6px;
+    text-align:center;
+    font-size:10px;
+    letter-spacing:.1em;
+    color:rgba(246,246,246,.30);
+  }
+
+  /* ===== 我的收藏：独立页面 ===== */
+  .fav-page{
+    position:fixed;
+    inset:0;
+    z-index:80;
+    display:none;
+    background:rgba(9,9,11,.72);
+    backdrop-filter:blur(20px) saturate(150%);
+    -webkit-backdrop-filter:blur(20px) saturate(150%);
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+  }
+  .fav-page.show{display:block;animation:favIn .26s ease both;}
+  @keyframes favIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
+  .fav-page-inner{
+    max-width:620px;
+    margin:0 auto;
+    padding:34px 22px 70px;
+  }
+  .fav-page-head{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    margin-bottom:20px;
+    color:var(--hero-ink);
+  }
+  .fav-page-head .fav-page-title{
+    font-size:18px;
+    font-weight:600;
+    letter-spacing:.06em;
+  }
+  .fav-page-head em{
+    font-style:normal;
+    margin-left:auto;
+    font-size:14px;
+    color:#f6b3c4;
+    font-variant-numeric:tabular-nums;
+  }
+  .fav-back{
+    border:1px solid rgba(255,255,255,.34);
+    background:rgba(255,255,255,.14);
+    color:#f4f5f7;
+    font-family:inherit;
+    font-size:13.5px;
+    padding:9px 17px;
+    border-radius:999px;
+    cursor:pointer;
+    backdrop-filter:blur(10px);
+    -webkit-backdrop-filter:blur(10px);
+  }
+  .fav-back:hover{background:rgba(255,255,255,.24);}
+  .fav-page-body{
+    border-radius:24px;
+    padding:12px 22px;
+    background:rgba(255,255,255,.84);
+    border:1px solid rgba(255,255,255,.5);
+    box-shadow:0 18px 44px rgba(0,0,0,.30);
+  }
+  .fav-page-foot{
+    margin-top:18px;
+    text-align:center;
+    font-size:12px;
+    letter-spacing:.06em;
+    color:rgba(255,255,255,.55);
+  }
+  .fav-item{
+    display:flex;
+    align-items:center;
+    gap:13px;
+    padding:16px 0;
+    border-top:1px solid rgba(0,0,0,.06);
+  }
+  .fav-item:first-child{border-top:none;}
+  .fav-item .h{
+    flex:none;
+    width:26px;
+    text-align:center;
+    font-size:19px;
+    line-height:1;
+    color:#d5466f;
+    cursor:pointer;
+    transition:transform .16s;
+  }
+  .fav-item .h:hover{transform:scale(1.18);}
+  .fav-item .n{
+    font-size:15.5px;
+    font-weight:500;
+    color:var(--ink);
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+    min-width:0;
+  }
+  .fav-item .stags{
+    display:flex;
+    gap:3px;
+    margin-left:auto;
+    flex:none;
+    max-width:none;
+  }
+  .fav-item .stags .tag{
+    font-size:10.5px;
+    padding:3px 9px;
+  }
+  .fav-item .p{
+    flex:none;
+    padding:7px 14px;
+    border-radius:999px;
+    border:1px solid rgba(0,0,0,.14);
+    background:rgba(255,255,255,.75);
+    font-family:inherit;
+    font-size:12.5px;
+    color:var(--ink-soft);
+    cursor:pointer;
+  }
+  .fav-item .p:hover{background:#fff;}
+  .fav-empty{
+    padding:26px 4px 20px;
+    font-size:14px;
+    line-height:2;
+    color:var(--ink-mute);
+  }
+
+  .song-list{
+    display:grid;
+    grid-template-columns:1fr;
+    gap:1px;
+  }
+  .song{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    min-width:0;
+    padding:12px 12px;
+    border-radius:var(--radius-sm);
+    cursor:pointer;
+    transition:background .2s;
+    animation:rise .34s ease both;
+  }
+  @keyframes rise{
+    from{opacity:0;transform:translateY(6px);}
+    to{opacity:1;transform:translateY(0);}
+  }
+  .song:hover{background:rgba(255,255,255,.56);}
+  .song:active{background:rgba(255,255,255,.78);}
+  .song .idx{
+    flex:none;
+    width:24px;
+    font-size:10px;
+    font-weight:300;
+    color:rgba(0,0,0,.26);
+    letter-spacing:.02em;
+    font-variant-numeric:tabular-nums;
+    text-align:right;
+  }
+  .song .info{
+    flex:1;
+    min-width:0;
+    overflow:hidden;
+    display:flex;
+    flex-direction:column;
+    gap:3px;
+  }
+  .song .name-line{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    min-width:0;
+  }
+  .song .name-line .sname{min-width:0;}
+  .song .name-line .stags{
+    flex:none;
+    display:flex;
+    gap:3px;
+    max-width:none;
+  }
+  .song .sname{
+    font-family:var(--display);
+    font-size:16px;
+    font-weight:500;
+    letter-spacing:.02em;
+    color:var(--ink);
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .song .sartist{
+    font-size:11px;
+    font-weight:300;
+    letter-spacing:.04em;
+    color:var(--ink-mute);
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .song .stags{
+    flex:none;
+    display:flex;
+    gap:4px;
+    flex-wrap:nowrap;
+    justify-content:flex-end;
+    max-width:none;
+    white-space:nowrap;
+  }
+  .tag{
+    padding:2px 8px;
+    border-radius:999px;
+    font-size:10.8px;
+    font-weight:600;
+    letter-spacing:.02em;
+    color:#1b1e22;
+    background:rgba(0,0,0,.10);
+    border:1px solid rgba(0,0,0,.32);
+    white-space:nowrap;
+  }
+  .tag.dark{
+    background:#101216;
+    border-color:#101216;
+    color:#ffffff;
+  }
+
+  .pick{
+    flex:none;
+    padding:4px 9px;
+    border:1px solid rgba(0,0,0,.12);
+    border-radius:999px;
+    background:rgba(255,255,255,.5);
+    color:var(--ink-soft);
+    font-size:10px;
+    letter-spacing:.04em;
+    cursor:pointer;
+    white-space:nowrap;
+    transition:background .2s,color .2s,border-color .2s;
+  }
+  .pick:hover{background:#fff;border-color:rgba(0,0,0,.24);}
+  .pick.on{
+    background:var(--accent);
+    border-color:var(--accent);
+    color:var(--accent-ink);
+  }
+  .empty-msg{
+    padding:38px 16px 44px;
+    text-align:center;
+    font-size:12px;
+    letter-spacing:.08em;
+    color:var(--ink-mute);
+    line-height:2;
+  }
+
+  /* ===== 底部数据管理 ===== */
+  .tools{
+    margin-top:18px;
+    padding:4px 16px;
+  }
+  .tools summary{
+    padding:13px 2px;
+    font-size:11px;
+    letter-spacing:.1em;
+    color:rgba(255,255,255,.78);
+    cursor:pointer;
+    list-style:none;
+  }
+  .tools summary::-webkit-details-marker{display:none;}
+  .tools summary::after{
+    content:"＋";
+    float:right;
+    opacity:.7;
+  }
+  .tools[open] summary::after{content:"－";}
+  .tools .actions{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    padding-bottom:16px;
+  }
+  .tools button,
+  .tools label{
+    display:inline-flex;
+    align-items:center;
+    padding:9px 14px;
+    border:1px solid var(--glass-line);
+    border-radius:999px;
+    background:var(--glass);
+    color:var(--ink-soft);
+    font-family:inherit;
+    font-size:11px;
+    letter-spacing:.06em;
+    cursor:pointer;
+    backdrop-filter:blur(12px);
+    -webkit-backdrop-filter:blur(12px);
+    transition:background .2s;
+  }
+  .tools button:hover,
+  .tools label:hover{background:#fff;}
+  .tools input[type=file]{display:none;}
+  .tools .hint{
+    width:100%;
+    font-size:10px;
+    line-height:1.9;
+    letter-spacing:.03em;
+    color:rgba(255,255,255,.62);
+    padding:2px 2px 12px;
+  }
+
+  .foot{
+    margin-top:26px;
+    text-align:center;
+    font-size:10px;
+    letter-spacing:.14em;
+    color:rgba(255,255,255,.5);
+  }
+
+  /* ===== Toast ===== */
+  .toast{
+    position:fixed;
+    left:50%;
+    bottom:44px;
+    transform:translate(-50%,14px);
+    padding:10px 20px;
+    border-radius:999px;
+    background:rgba(24,24,24,.9);
+    color:#fff;
+    font-size:12px;
+    letter-spacing:.06em;
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .28s,transform .28s;
+    z-index:200;
+    max-width:84vw;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    backdrop-filter:blur(10px);
+    -webkit-backdrop-filter:blur(10px);
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0);}
+
+  /* ===== 桌面端 ===== */
+
+
+  .random-btn{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:9px;
+    width:100%;
+    margin-top:16px;
+    padding:15px 18px;
+    border:1px solid var(--glass-line);
+    border-radius:16px;
+    background:var(--glass-strong);
+    color:var(--ink-soft);
+    font-family:inherit;
+    font-size:13.5px;
+    font-weight:400;
+    letter-spacing:.14em;
+    cursor:pointer;
+    backdrop-filter:blur(18px) saturate(160%);
+    -webkit-backdrop-filter:blur(18px) saturate(160%);
+    box-shadow:var(--shadow-sm);
+    transition:transform .2s,background .2s;
+  }
+  .random-btn:hover{background:#fff;}
+  .random-btn:active{transform:scale(.99);}
+  .random-btn svg{
+    width:16px;height:16px;stroke:var(--ink-mute);fill:none;stroke-width:1.6;
+    flex:none;
+  }
+
+  /* ===== 随机结果 ===== */
+  .random-result{
+    margin-top:12px;
+    padding:0 18px;
+    max-height:0;
+    overflow:hidden;
+    opacity:0;
+    text-align:center;
+    transition:max-height .38s ease,opacity .3s ease,padding .38s ease;
+  }
+  .random-result.show{
+    max-height:240px;
+    opacity:1;
+    padding:18px;
+    animation:pop .38s ease;
+  }
+  @keyframes pop{
+    from{transform:scale(.96);opacity:0;}
+    to{transform:scale(1);opacity:1;}
+  }
+  .rname{
+    font-family:var(--display);
+    font-size:22px;
+    font-weight:600;
+    letter-spacing:.06em;
+    margin-bottom:5px;
+  }
+  .rmeta{
+    font-size:12px;
+    color:var(--ink-mute);
+    letter-spacing:.04em;
+    margin-bottom:11px;
+  }
+  .rtip{
+    margin-top:11px;
+    font-size:11px;
+    color:var(--ink-mute);
+    letter-spacing:.06em;
+  }
+
+  /* ===== 点歌浮层 ===== */
+  .modal{
+    position:fixed;
+    inset:0;
+    z-index:120;
+    display:none;
+    align-items:center;
+    justify-content:center;
+    padding:24px;
+    background:rgba(0,0,0,.42);
+    backdrop-filter:blur(6px);
+    -webkit-backdrop-filter:blur(6px);
+  }
+  .modal.show{display:flex;}
+  .modal-card{
+    width:100%;
+    max-width:336px;
+    padding:22px 20px 18px;
+    text-align:center;
+    background:rgba(255,255,255,.95);
+    border:1px solid rgba(255,255,255,.7);
+    border-radius:22px;
+    box-shadow:0 20px 50px rgba(0,0,0,.3);
+    animation:pop .3s ease;
+  }
+  .m-title{
+    font-size:11px;
+    letter-spacing:.2em;
+    color:var(--ink-mute);
+  }
+  .m-song{
+    display:flex;
+    flex-direction:column;
+    gap:5px;
+    margin:12px 0 2px;
+  }
+  .m-song b{
+    font-family:var(--display);
+    font-size:21px;
+    font-weight:600;
+    letter-spacing:.04em;
+    color:var(--ink);
+  }
+  .m-song span{
+    font-size:11px;
+    letter-spacing:.04em;
+    color:var(--ink-mute);
+  }
+  .m-text{
+    width:100%;
+    height:52px;
+    margin:14px 0 2px;
+    padding:10px 12px;
+    resize:none;
+    border:1px solid rgba(0,0,0,.08);
+    border-radius:12px;
+    background:rgba(0,0,0,.035);
+    font-family:inherit;
+    font-size:12px;
+    line-height:1.7;
+    color:var(--ink-soft);
+  }
+  .m-input{
+    width:100%;
+    height:40px;
+    margin:14px 0 2px;
+    padding:0 12px;
+    border:1px solid rgba(0,0,0,.08);
+    border-radius:12px;
+    background:rgba(0,0,0,.035);
+    font-family:inherit;
+    font-size:12px;
+    color:var(--ink);
+    outline:none;
+  }
+  .m-input::placeholder{color:var(--ink-mute);}
+  .m-note{
+    margin-top:8px;
+    font-size:10px;
+    letter-spacing:.04em;
+    color:var(--ink-mute);
+    min-height:14px;
+  }
+  .m-note.err{color:#b4544b;}
+  .m-note.ok{
+    display:inline-block;
+    margin-top:10px;
+    padding:7px 16px;
+    border-radius:999px;
+    background:var(--ink);
+    color:#fff;
+    font-size:12.5px;
+    font-weight:500;
+    letter-spacing:.1em;
+    min-height:0;
+    box-shadow:0 6px 22px rgba(28,28,27,.32);
+    animation:pop .34s cubic-bezier(.22,1.2,.36,1);
+  }
+  @keyframes pop{
+    0%{opacity:0;transform:translateY(6px) scale(.9);}
+    100%{opacity:1;transform:translateY(0) scale(1);}
+  }
+  /* 管理视图 */
+  .admin{margin-top:16px;padding:16px;}
+  .admin-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    margin-bottom:8px;
+  }
+  .admin-more{
+    display:inline-block;margin-top:12px;font-size:12.5px;
+    color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line);padding-bottom:2px;
+  }
+  .admin-more:hover{border-color:var(--ink);}
+  .admin-cfg{
+    margin-top:14px;border-top:1px solid var(--line);padding-top:12px;
+  }
+  .admin-cfg summary{
+    font-size:12.5px;color:var(--ink-soft);cursor:pointer;letter-spacing:.02em;
+  }
+  .admin-cfg summary::marker{color:var(--ink-soft);}
+  .cfg-body{display:flex;flex-direction:column;gap:8px;padding-top:10px;}
+  .cfg-body input{
+    width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;
+    background:var(--field);color:var(--ink);font-size:13px;
+    font-family:inherit;outline:none;
+  }
+  .cfg-body input:focus{border-color:var(--ink-soft);}
+  .cfg-row{display:flex;gap:8px;}
+  .cfg-row button{
+    flex:1;padding:9px 10px;border:1px solid var(--line);border-radius:9px;
+    background:var(--field);color:var(--ink);font-size:13px;font-family:inherit;cursor:pointer;
+  }
+  .cfg-row button.ghost{color:var(--ink-soft);}
+  .cfg-msg{font-size:12px;color:var(--ink-soft);min-height:16px;}
+  .cfg-msg.err{color:#b4544b;}
+  .cfg-tip{margin:0;font-size:11.5px;line-height:1.6;color:var(--ink-faint);}
+  .admin-head span{font-size:12px;letter-spacing:.12em;color:var(--ink-soft);}
+  .admin-head button{
+    flex:none;padding:4px 11px;border:1px solid rgba(0,0,0,.1);border-radius:999px;
+    background:transparent;color:var(--ink-mute);font-family:inherit;font-size:10px;cursor:pointer;
+  }
+  .admin-row{
+    display:flex;
+    align-items:baseline;
+    gap:8px;
+    padding:8px 0;
+    border-top:1px solid rgba(0,0,0,.055);
+    font-size:12px;
+  }
+  .admin-row:first-child{border-top:0;}
+  .admin-row .at{flex:none;width:44px;font-size:10px;color:rgba(0,0,0,.32);font-variant-numeric:tabular-nums;}
+  .admin-row .asong{flex:none;max-width:38%;font-family:var(--display);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .admin-row .aartist{flex:none;max-width:26%;font-size:10px;color:var(--ink-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .admin-row .anote{flex:1;min-width:0;font-size:11px;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .admin-empty{padding:14px 2px 6px;font-size:11px;color:var(--ink-mute);letter-spacing:.04em;line-height:1.8;}
+
+  .m-actions{
+    display:flex;
+    gap:8px;
+    margin-top:10px;
+  }
+  .m-actions button{
+    flex:1;
+    padding:11px 0;
+    border:1px solid rgba(0,0,0,.1);
+    border-radius:12px;
+    background:#fff;
+    color:var(--ink);
+    font-family:inherit;
+    font-size:12px;
+    letter-spacing:.06em;
+    cursor:pointer;
+  }
+  .m-actions button.primary{
+    background:var(--ink);
+    border-color:var(--ink);
+    color:var(--paper);
+  }
+  .m-tip{
+    margin-top:12px;
+    font-size:10px;
+    line-height:1.8;
+    letter-spacing:.03em;
+    color:var(--ink-mute);
+  }
+
+  /* ===== 列表 ===== */
+  .list-card{
+    margin-top:16px;
+    padding:8px 6px;
+  }
+  .list-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    padding:11px 14px 7px;
+  }
+  .result-count{
+    font-size:11px;
+    letter-spacing:.06em;
+    color:var(--ink-mute);
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  .fav-toggle{
+    flex:none;
+    display:inline-flex;
+    align-items:center;
+    gap:5px;
+    padding:5px 11px;
+    border:1px solid rgba(0,0,0,.09);
+    border-radius:999px;
+    background:rgba(255,255,255,.62);
+    color:var(--ink-soft);
+    font-size:11px;
+    font-family:inherit;
+    letter-spacing:.04em;
+    cursor:pointer;
+    transition:background .2s,color .2s,border-color .2s;
+  }
+  .fav-toggle:hover{background:#fff;}
+  .fav-toggle.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
+  .fav-toggle em{font-style:normal;font-size:10.5px;color:var(--ink-mute);}
+  .fav-toggle.on em{color:rgba(42,34,36,.66);}
+  .song-list{
+    display:grid;
+    grid-template-columns:1fr;
+    gap:1px;
+  }
+  .song{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    min-width:0;
+    padding:12px 12px;
+    border-radius:var(--radius-sm);
+    cursor:pointer;
+    transition:background .2s;
+    animation:rise .34s ease both;
+  }
+  @keyframes rise{
+    from{opacity:0;transform:translateY(6px);}
+    to{opacity:1;transform:translateY(0);}
+  }
+  .song:hover{background:rgba(255,255,255,.56);}
+  .song:active{background:rgba(255,255,255,.78);}
+  .song .idx{
+    flex:none;
+    width:24px;
+    font-size:10px;
+    font-weight:300;
+    color:rgba(0,0,0,.26);
+    letter-spacing:.02em;
+    font-variant-numeric:tabular-nums;
+    text-align:right;
+  }
+  .song .info{
+    flex:1;
+    min-width:0;
+    overflow:hidden;
+    display:flex;
+    flex-direction:column;
+    gap:3px;
+  }
+  .song .name-line{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    min-width:0;
+  }
+  .song .name-line .sname{min-width:0;}
+  .song .name-line .stags{
+    flex:none;
+    display:flex;
+    gap:3px;
+    max-width:none;
+  }
+  .song .sname{
+    font-family:var(--display);
+    font-size:16px;
+    font-weight:500;
+    letter-spacing:.02em;
+    color:var(--ink);
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .song .sartist{
+    font-size:11px;
+    font-weight:300;
+    letter-spacing:.04em;
+    color:var(--ink-mute);
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .song .stags{
+    flex:none;
+    display:flex;
+    gap:4px;
+    flex-wrap:nowrap;
+    justify-content:flex-end;
+    max-width:none;
+    white-space:nowrap;
+  }
+  .tag{
+    padding:2px 8px;
+    border-radius:999px;
+    font-size:10.8px;
+    font-weight:600;
+    letter-spacing:.02em;
+    color:#1b1e22;
+    background:rgba(0,0,0,.10);
+    border:1px solid rgba(0,0,0,.32);
+    white-space:nowrap;
+  }
+  .tag.dark{
+    background:#101216;
+    border-color:#101216;
+    color:#ffffff;
+  }
+
+  .pick{
+    flex:none;
+    padding:4px 9px;
+    border:1px solid rgba(0,0,0,.12);
+    border-radius:999px;
+    background:rgba(255,255,255,.5);
+    color:var(--ink-soft);
+    font-size:10px;
+    letter-spacing:.04em;
+    cursor:pointer;
+    white-space:nowrap;
+    transition:background .2s,color .2s,border-color .2s;
+  }
+  .pick:hover{background:#fff;border-color:rgba(0,0,0,.24);}
+  .pick.on{
+    background:var(--accent);
+    border-color:var(--accent);
+    color:var(--accent-ink);
+  }
+  .empty-msg{
+    padding:38px 16px 44px;
+    text-align:center;
+    font-size:12px;
+    letter-spacing:.08em;
+    color:var(--ink-mute);
+    line-height:2;
+  }
+
+  /* ===== 底部数据管理 ===== */
+  .tools{
+    margin-top:18px;
+    padding:4px 16px;
+  }
+  .tools summary{
+    padding:13px 2px;
+    font-size:11px;
+    letter-spacing:.1em;
+    color:rgba(255,255,255,.78);
+    cursor:pointer;
+    list-style:none;
+  }
+  .tools summary::-webkit-details-marker{display:none;}
+  .tools summary::after{
+    content:"＋";
+    float:right;
+    opacity:.7;
+  }
+  .tools[open] summary::after{content:"－";}
+  .tools .actions{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    padding-bottom:16px;
+  }
+  .tools button,
+  .tools label{
+    display:inline-flex;
+    align-items:center;
+    padding:9px 14px;
+    border:1px solid var(--glass-line);
+    border-radius:999px;
+    background:var(--glass);
+    color:var(--ink-soft);
+    font-family:inherit;
+    font-size:11px;
+    letter-spacing:.06em;
+    cursor:pointer;
+    backdrop-filter:blur(12px);
+    -webkit-backdrop-filter:blur(12px);
+    transition:background .2s;
+  }
+  .tools button:hover,
+  .tools label:hover{background:#fff;}
+  .tools input[type=file]{display:none;}
+  .tools .hint{
+    width:100%;
+    font-size:10px;
+    line-height:1.9;
+    letter-spacing:.03em;
+    color:rgba(255,255,255,.62);
+    padding:2px 2px 12px;
+  }
+
+  .foot{
+    margin-top:26px;
+    text-align:center;
+    font-size:10px;
+    letter-spacing:.14em;
+    color:rgba(255,255,255,.5);
+  }
+
+  /* ===== Toast ===== */
+  .toast{
+    position:fixed;
+    left:50%;
+    bottom:44px;
+    transform:translate(-50%,14px);
+    padding:10px 20px;
+    border-radius:999px;
+    background:rgba(24,24,24,.9);
+    color:#fff;
+    font-size:12px;
+    letter-spacing:.06em;
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .28s,transform .28s;
+    z-index:50;
+    max-width:84vw;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    backdrop-filter:blur(10px);
+    -webkit-backdrop-filter:blur(10px);
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0);}
+
+  /* ===== 桌面端 ===== */
+
+
+  /* ===== 还原：搜索 / 分类 / 历史 / 收藏 细节 ===== */
+  .chips-wrap{
+    position:relative;
+    margin:12px 0 0;
+  }
+  .chips-wrap{position:relative;}
+  .chips{
+    display:flex;
+    flex-wrap:wrap;
+    gap:6px;
+    margin:0;
+    padding:2px 0 4px;
+    overflow:visible;
+  }
+  .chips.dragging{cursor:grabbing;scroll-behavior:auto;}
+  .chips::-webkit-scrollbar{display:none;}
+  .chip{
+    flex:none;
+    display:inline-flex;
+    align-items:center;
+    gap:5px;
+    padding:6px 10px;
+    border:1px solid rgba(255,255,255,.5);
+    border-radius:999px;
+    background:rgba(255,255,255,.66);
+    color:#15171b;
+    font-family:inherit;
+    font-size:10.8px;
+    font-weight:500;
+    letter-spacing:.02em;
+    cursor:pointer;
+    transition:background .22s,color .22s,transform .22s,box-shadow .22s;
+    backdrop-filter:blur(10px);
+    -webkit-backdrop-filter:blur(10px);
+    box-shadow:0 1px 2px rgba(0,0,0,.10);
+  }
+  .chip:hover{background:rgba(255,255,255,.86);}
+  .chip:active{transform:scale(.96);}
+  .chip.on{
+    background:#111318;
+    border-color:#111318;
+    color:#f6f7f9;
+    box-shadow:0 3px 10px rgba(0,0,0,.35);
+  }
+  .chip em{
+    font-style:normal;
+    font-size:10.5px;
+    opacity:.55;
+    font-variant-numeric:tabular-nums;
+  }
+  .chip.on em{opacity:.7;}
+
+  .clear-btn{
+    flex:none;
+    display:none;
+    width:22px;
+    height:22px;
+    padding:0;
+    border:0;
+    border-radius:50%;
+    background:rgba(0,0,0,.10);
+    color:var(--ink-soft);
+    font-size:13px;
+    line-height:22px;
+    cursor:pointer;
+  }
+
+  .search-box input{
+    flex:1;
+    min-width:0;
+    border:0;
+    outline:0;
+    background:transparent;
+    font-family:inherit;
+    font-size:14px;
+    letter-spacing:.02em;
+    color:var(--ink);
+  }
+  .search-box input::placeholder{color:var(--ink-mute);}
+  .search-box svg{
+    flex:none;
+    width:15px;
+    height:15px;
+    stroke:var(--ink-mute);
+    fill:none;
+    stroke-width:1.8;
+  }
+  .his-row{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:7px;
+    margin:12px 2px 2px;
+    font-size:12px;
+    color:#41454c;
+  }
+  .his-row[hidden]{display:none;}
+  .his-label{letter-spacing:.06em;margin-right:2px;font-weight:600;color:#3a3e45;}
+  .his-item{
+    display:inline-flex;
+    align-items:center;
+    border-radius:999px;
+    border:1px solid rgba(0,0,0,.22);
+    background:rgba(255,255,255,.88);
+    overflow:hidden;
+    transition:border-color .15s ease, background .15s ease;
+  }
+  .his-item:hover{border-color:rgba(0,0,0,.38);background:#fff;}
+  .his-chip{
+    padding:5px 3px 5px 12px;
+    border:none;
+    background:none;
+    color:#262a30;
+    font-size:12px;
+    font-weight:500;
+    font-family:inherit;
+    cursor:pointer;
+    max-width:130px;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  .his-del{
+    border:none;
+    background:none;
+    padding:5px 9px 5px 2px;
+    margin:0;
+    color:#a3a8b0;
+    font-size:11px;
+    line-height:1;
+    font-family:inherit;
+    cursor:pointer;
+  }
+  .his-del:hover{color:#b62f55;}
+  .his-clear{
+    border:none;background:none;color:#6a6f77;
+    font-size:12px;font-family:inherit;cursor:pointer;padding:5px 4px;
+    margin-left:2px;
+    text-decoration:underline;text-underline-offset:3px;
+  }
+
+  .fav-btn{
+    flex:none;
+    width:28px;height:28px;
+    display:flex;align-items:center;justify-content:center;
+    border-radius:50%;
+    text-align:center;
+    font-size:17px;
+    line-height:1;
+    color:rgba(28,28,32,.55);
+    cursor:pointer;
+    transition:color .2s,transform .16s,background .2s;
+  }
+  .fav-btn:hover{color:#d9527a;background:rgba(217,82,122,.10);transform:scale(1.08);}
+  .fav-btn.on{color:#d5466f;font-size:18px;}
+  .fav-btn.on:hover{background:rgba(217,82,122,.12);}
+  .song.is-fav{
+    background:rgba(226,92,126,.16);
+  }
+  .song.is-fav .name,
+  .song.is-fav .sartist{color:#b62f55;}
+  .song.is-fav .sartist{color:rgba(182,47,85,.72);}
+  .song.is-fav .tag{background:rgba(226,92,126,.16);border-color:rgba(214,70,110,.28);color:#a72b4e;}
+  .song.is-fav .tag.dark{background:#c0335a;border-color:#c0335a;color:#fff;}
+
+
+  @media (min-width:760px){
+    .wrap{max-width:760px;padding:44px 26px 84px;}
+    .hero h1{font-size:26px;}
+    .avatar-ring{width:70px;height:70px;}
+    .song-list{grid-template-columns:1fr 1fr;}
+    .song .stags{max-width:none;}
+    .list-card{padding:10px;}
+  }
+
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none!important;transition:none!important;}
+  }
+
+
+  /* ===== 数据管理：默认对访客完全隐藏，仅管理员可见 ===== */
+  .tools{display:none;}
+  body.is-admin .tools{display:block;}
+
+  /* ===== 数据管理收成一个不起眼的小圆点 ===== */
+  .tools{margin:10px auto 0;padding:0;text-align:center;}
+  .tools summary{
+    padding:9px 0;
+    font-size:0;
+    letter-spacing:0;
+    color:transparent;
+    list-style:none;
+  }
+  .tools summary::after{content:"";display:none;}
+  .tools summary::before{
+    content:"";
+    display:inline-block;
+    width:6px;height:6px;
+    border-radius:50%;
+    background:rgba(255,255,255,.26);
+    transition:background .2s ease;
+  }
+  .tools summary:hover::before{background:rgba(255,255,255,.55);}
+  .tools .actions{justify-content:center;}
+</style>
+</head>
+<body>
+
+<div id="bg"></div>
+
+<div class="wrap">
+
+  <!-- ===== 头部：换头像图 <img src> 和文案即可 ===== -->
+  <header class="hero">
+    <div class="avatar-ring">
+      <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Cd4fbdTNGoCIJ3xBvLQcCt2Jn7c" alt="头像">
+    </div>
+    <h1 id="siteName">kira</h1>
+    <p id="tagline">當世界沒有意義 · 我會帶上有你聲音的耳机</p>
+    <div class="count-pill"><span>当前收录</span><strong id="songCount">0</strong><span>首</span></div>
+  </header>
+
+  <!-- ===== 搜索 ===== -->
+  <div class="search-box card">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><line x1="16.5" y1="16.5" x2="21" y2="21"></line></svg>
+    <input id="searchInput" type="text" placeholder="搜索歌名或歌手…" autocomplete="off" aria-label="搜索歌名或歌手">
+    <button class="clear-btn" id="clearBtn" aria-label="清空">✕</button>
+  </div>
+
+  <!-- ===== 搜索历史 ===== -->
+  <div class="his-row" id="hisRow" hidden></div>
+
+  <!-- ===== 分类 ===== -->
+  <div class="chips-wrap" id="chipsWrap">
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <!-- ===== 随机 ===== -->
+  <button class="random-btn" id="randomBtn" type="button">
+    <svg viewBox="0 0 24 24"><path d="M4 7h4l8 10h4"></path><path d="M4 17h4l8-10h4"></path><path d="M17 4l3 3-3 3"></path><path d="M17 14l3 3-3 3"></path></svg>
+    <span>随机抽一首</span>
+  </button>
+
+  <button class="random-btn fav-open" id="favBtn" type="button">
+    <span class="fheart" id="favHeart">♡</span>
+    <span>我的收藏</span>
+    <em id="favCount">0</em>
+  </button>
+
+  <!-- ===== 随机结果 ===== -->
+  <div class="random-result card" id="randomResult"></div>
+
+  <!-- ===== 点歌浮层 ===== -->
+  <div class="modal" id="pickModal">
+    <div class="modal-card">
+      <div class="m-title">点歌</div>
+      <div class="m-song"><b id="mSong"></b><span id="mArtist"></span></div>
+      <input class="m-input" id="mNote" maxlength="40" placeholder="想说的话，可留空">
+      <textarea class="m-text" id="mText" readonly aria-label="点歌文案"></textarea>
+      <div class="m-actions">
+        <button id="mSend" type="button" class="primary">点这首</button>
+        <button id="mCopy" type="button" class="primary">复制文案</button>
+        <button id="mShare" type="button">直接分享</button>
+      </div>
+      <div class="m-note" id="mNoteMsg"></div>
+    </div>
+  </div>
+
+  <!-- ===== 我的收藏（独立页面，点按钮进入） ===== -->
+  <section class="fav-page" id="favPage" aria-hidden="true">
+    <div class="fav-page-inner">
+      <div class="fav-page-head">
+        <button class="fav-back" id="favBack" type="button">← 返回</button>
+        <b class="fav-page-title">♥ 我的收藏</b>
+        <em id="favCardCount">0 首</em>
+      </div>
+      <div class="fav-page-body" id="favList"></div>
+      <div class="fav-page-foot">点 ♥ 取消收藏 · 点「点歌」直接点这首</div>
+    </div>
+  </section>
+
+  <!-- ===== 列表 ===== -->
+  <section class="list-card card">
+    <div class="list-head">
+      <span class="result-count" id="resultCount"></span>
+      <span class="fav-mini" id="favMini">已收藏 <em id="favCountMini">0</em></span>
+    </div>
+    <div class="song-list" id="songList"></div>
+  </section>
+
+  <!-- ===== 数据管理 ===== -->
+  <details class="tools">
+    <summary>数据管理</summary>
+    <div class="actions">
+      <label>导入 Excel<input type="file" id="fileInput" accept=".xlsx,.xls,.csv"></label>
+      <button id="downloadBtn" type="button">下载表格模板</button>
+      <button id="resetBtn" type="button">清除本地改动</button>
+      <div class="hint">表格四列：歌名 / 歌手 / 风格 / 风格2。风格2 可空，多个标签用 / 分隔。导入后保存在本机浏览器里，换设备需重新导入。</div>
+      <button id="lockAdmin" type="button">退出管理</button>
+    </div>
+  </details>
+
+  <div class="foot" id="foot">kira专属歌单</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =====================================================================
+   1. 站点配置：改这里
+   ===================================================================== */
+const CONFIG = {
+  siteName: 'kira',                     // 大标题
+  tagline: '當世界沒有意義 · 我會帶上有你聲音的耳机',   // 副标题
+  footer: 'kira专属歌单',
+  readExcelFromServer: false,           // 关掉外部 songs.xlsx：数据全部内联在页面里，避免外部文件被缓存/版本不一致
+
+  // 点歌后端（Supabase）。留空则点歌退回"复制文案发给主播"的模式。
+  // 填好 Project URL 和 anon public key 后，点歌会直接写进云端，主播打开 #admin 就能看到。
+  backend: {
+    // 免注册通道（备用）。数据库没配时才会用它，消息 12 小时过期。
+    ntfyTopic: '',
+
+    // 自己的数据库：点歌永久存这里，主播在 网址/#admin 看流水
+    url: 'https://qobzqxqjkxybigfkslkz.supabase.co',
+    anonKey: 'sb_publishable_9Co_Oe6fQODXdMA46euXHA_OEoJIJ4K',
+    table: 'picks'
+  }
+};
+
+/* =====================================================================
+   2. 示例数据（没导入 Excel 时用这份）
+   ===================================================================== */
+const DEMO_SONGS = [
+  {"name": "骗", "artist": "张碧晨", "style": "流行", "style2": "抒情"},
+  {"name": "默", "artist": "那英", "style": "流行", "style2": "抒情"},
+  {"name": "画", "artist": "邓紫棋", "style": "流行", "style2": "抒情"},
+  {"name": "鱼", "artist": "姚贝娜", "style": "流行", "style2": "抒情"},
+  {"name": "你", "artist": "郑润泽", "style": "流行", "style2": "伤感"},
+  {"name": "纤维", "artist": "林忆莲", "style": "流行", "style2": "抒情"},
+  {"name": "心墙", "artist": "郭静", "style": "流行", "style2": "抒情"},
+  {"name": "雨蝶", "artist": "李翊君", "style": "流行", "style2": "抒情"},
+  {"name": "氧气", "artist": "范晓萱", "style": "流行", "style2": "抒情"},
+  {"name": "兜圈", "artist": "林宥嘉", "style": "流行", "style2": "抒情"},
+  {"name": "嘉宾", "artist": "张远", "style": "流行", "style2": "抒情"},
+  {"name": "慢冷", "artist": "梁静茹", "style": "流行", "style2": "伤感"},
+  {"name": "太阳", "artist": "邱振哲", "style": "流行", "style2": "抒情"},
+  {"name": "撒野", "artist": "凯瑟喵", "style": "流行", "style2": "抒情"},
+  {"name": "像鱼", "artist": "王贰浪", "style": "流行", "style2": "伤感"},
+  {"name": "哭砂", "artist": "张惠妹", "style": "流行", "style2": "伤感"},
+  {"name": "也罢", "artist": "鲁向卉", "style": "流行", "style2": "伤感"},
+  {"name": "年轮", "artist": "张碧晨", "style": "流行", "style2": "国风"},
+  {"name": "戒烟", "artist": "李荣浩", "style": "流行", "style2": "抒情"},
+  {"name": "花海", "artist": "周杰伦", "style": "流行", "style2": "抒情"},
+  {"name": "暖暖", "artist": "梁静茹", "style": "流行", "style2": "甜歌"},
+  {"name": "勇气", "artist": "梁静茹", "style": "流行", "style2": "抒情"},
+  {"name": "晚婚", "artist": "谭维维", "style": "流行", "style2": "抒情"},
+  {"name": "小小", "artist": "容祖儿", "style": "流行", "style2": "抒情"},
+  {"name": "骑士", "artist": "黄龄", "style": "流行", "style2": "抒情"},
+  {"name": "败将", "artist": "陈势安", "style": "流行", "style2": "伤感"},
+  {"name": "如愿", "artist": "王菲", "style": "流行", "style2": "抒情"},
+  {"name": "人质", "artist": "张惠妹", "style": "流行", "style2": "抒情"},
+  {"name": "停格", "artist": "蔡健雅", "style": "流行", "style2": "抒情"},
+  {"name": "唯一", "artist": "邓紫棋", "style": "流行", "style2": "抒情"},
+  {"name": "沦陷", "artist": "王靖雯", "style": "流行", "style2": "伤感"},
+  {"name": "鱼仔", "artist": "卢广仲", "style": "流行", "style2": "抒情"},
+  {"name": "少女", "artist": "林宥嘉", "style": "流行", "style2": "抒情"},
+  {"name": "坠落", "artist": "蔡健雅", "style": "流行", "style2": "抒情"},
+  {"name": "雨爱", "artist": "杨丞琳", "style": "流行", "style2": "抒情"},
+  {"name": "失眠", "artist": "Suki刘舒妤", "style": "流行", "style2": "伤感"},
+  {"name": "恋人", "artist": "李荣浩", "style": "流行", "style2": "抒情"},
+  {"name": "春泥", "artist": "庾澄庆", "style": "流行", "style2": "抒情"},
+  {"name": "雾里", "artist": "姚六一", "style": "流行", "style2": "抒情"},
+  {"name": "舍得", "artist": "王唯旖", "style": "流行", "style2": "伤感"},
+  {"name": "小半", "artist": "陈粒", "style": "流行", "style2": "伤感"},
+  {"name": "虚拟", "artist": "陈粒", "style": "流行", "style2": "抒情"},
+  {"name": "爱你", "artist": "王心凌", "style": "流行", "style2": "甜歌"},
+  {"name": "天天", "artist": "陶喆", "style": "流行", "style2": "抒情"},
+  {"name": "晴天", "artist": "周杰伦", "style": "流行", "style2": "抒情"},
+  {"name": "礼物", "artist": "刘力扬", "style": "流行", "style2": "抒情"},
+  {"name": "达尔文", "artist": "蔡健雅", "style": "流行", "style2": "抒情"},
+  {"name": "带我走", "artist": "杨丞琳", "style": "流行", "style2": "抒情"},
+  {"name": "年轮说", "artist": "杨丞琳", "style": "流行", "style2": "抒情"},
+  {"name": "想自由", "artist": "林宥嘉", "style": "流行", "style2": "抒情"},
+  {"name": "水星记", "artist": "郭顶", "style": "流行", "style2": "抒情"},
+  {"name": "喜欢你", "artist": "陈洁仪", "style": "流行", "style2": "抒情"},
+  {"name": "百利甜", "artist": "魏晗(懋懋)", "style": "流行", "style2": "甜歌"},
+  {"name": "红玫瑰", "artist": "陈奕迅", "style": "流行", "style2": "抒情"},
+  {"name": "空白格", "artist": "蔡健雅", "style": "流行", "style2": "抒情"},
+  {"name": "从前慢", "artist": "叶炫清", "style": "流行", "style2": "抒情"},
+  {"name": "干物女", "artist": "封茗囧菌", "style": "流行", "style2": "甜歌"},
+  {"name": "下雨天", "artist": "南拳妈妈", "style": "流行", "style2": "抒情"},
+  {"name": "疑心病", "artist": "任然", "style": "流行", "style2": "伤感"},
+  {"name": "爱存在", "artist": "魏奇奇", "style": "流行", "style2": "抒情"},
+  {"name": "童话镇", "artist": "暗杠", "style": "流行", "style2": "伤感"},
+  {"name": "到不了", "artist": "范玮琪", "style": "流行", "style2": "抒情"},
+  {"name": "有没有", "artist": "韦礼安", "style": "流行", "style2": "抒情"},
+  {"name": "怎么了", "artist": "周兴哲", "style": "流行", "style2": "抒情"},
+  {"name": "明明就", "artist": "周杰伦", "style": "流行", "style2": "抒情"},
+  {"name": "坏女孩", "artist": "徐良", "style": "流行", "style2": "甜歌"},
+  {"name": "恶作剧", "artist": "林依晨", "style": "流行", "style2": "甜歌"},
+  {"name": "猜不透", "artist": "丁当", "style": "流行", "style2": "伤感"},
+  {"name": "爱人呢", "artist": "郭采洁", "style": "流行", "style2": "抒情"},
+  {"name": "关键词", "artist": "林俊杰", "style": "流行", "style2": "抒情"},
+  {"name": "我知道", "artist": "BY2", "style": "流行", "style2": "抒情"},
+  {"name": "萱草花", "artist": "张小斐", "style": "流行", "style2": "抒情"},
+  {"name": "来不及", "artist": "刘瑞琦", "style": "流行", "style2": "抒情"},
+  {"name": "太聪明", "artist": "陈绮贞", "style": "流行", "style2": "伤感"},
+  {"name": "若把你", "artist": "Kirsty刘瑾睿", "style": "流行", "style2": "抒情"},
+  {"name": "七里香", "artist": "周杰伦", "style": "流行", "style2": "抒情"},
+  {"name": "不值得", "artist": "梦飞船", "style": "流行", "style2": "伤感"},
+  {"name": "烟花易冷", "artist": "周杰伦", "style": "流行", "style2": "国风"},
+  {"name": "Dear D", "artist": "项睿娴", "style": "流行", "style2": "甜歌"},
+  {"name": "半句再见", "artist": "孙燕姿", "style": "流行", "style2": "抒情"},
+  {"name": "胡桃夹子", "artist": "张碧晨", "style": "流行", "style2": "抒情"},
+  {"name": "呼吸决定", "artist": "Fine乐团", "style": "流行", "style2": "抒情"},
+  {"name": "连名带姓", "artist": "张惠妹", "style": "流行", "style2": "伤感"},
+  {"name": "第三人称", "artist": "hush", "style": "流行", "style2": "抒情"},
+  {"name": "你要的爱", "artist": "戴佩妮", "style": "流行", "style2": "抒情"},
+  {"name": "云烟成雨", "artist": "房东的猫", "style": "流行", "style2": "伤感"},
+  {"name": "木头的心", "artist": "左颜", "style": "流行", "style2": "抒情"},
+  {"name": "失物招领", "artist": "李玖哲", "style": "流行", "style2": "抒情"},
+  {"name": "我怀念的", "artist": "孙燕姿", "style": "流行", "style2": "伤感"},
+  {"name": "路过人间", "artist": "郁可唯", "style": "流行", "style2": "抒情"},
+  {"name": "你呀你呀", "artist": "魏如萱", "style": "流行", "style2": "甜歌"},
+  {"name": "公主殿下", "artist": "崔洋", "style": "流行", "style2": "甜歌"},
+  {"name": "匆匆那年", "artist": "王菲", "style": "流行", "style2": "抒情"},
+  {"name": "百年孤寂", "artist": "王菲", "style": "流行", "style2": "抒情"},
+  {"name": "星月神话", "artist": "金莎", "style": "流行", "style2": "国风"},
+  {"name": "飞鸟和蝉", "artist": "任然", "style": "流行", "style2": "伤感"},
+  {"name": "无人之岛", "artist": "任然", "style": "流行", "style2": "伤感"},
+  {"name": "漠河舞厅", "artist": "柳爽", "style": "流行", "style2": "伤感"},
+  {"name": "爱人错过", "artist": "告五人", "style": "流行", "style2": "抒情"},
+  {"name": "蓝蓝的夜", "artist": "Bomb比尔", "style": "流行", "style2": "抒情"},
+  {"name": "可爱女人", "artist": "周杰伦", "style": "流行", "style2": "甜歌"},
+  {"name": "如果可以", "artist": "韦礼安", "style": "流行", "style2": "抒情"},
+  {"name": "黑色毛衣", "artist": "周杰伦", "style": "流行", "style2": "抒情"},
+  {"name": "盛夏的果实", "artist": "莫文蔚", "style": "流行", "style2": "抒情"},
+  {"name": "你在，不在", "artist": "郭采洁", "style": "流行", "style2": "抒情"},
+  {"name": "匿名的朋友", "artist": "杨丞琳", "style": "流行", "style2": "抒情"},
+  {"name": "有一种悲伤", "artist": "黄丽玲", "style": "流行", "style2": "伤感"},
+  {"name": "最长的电影", "artist": "周杰伦", "style": "流行", "style2": "抒情"},
+  {"name": "旅行中忘记", "artist": "袁娅维", "style": "流行", "style2": "抒情"},
+  {"name": "会呼吸的痛", "artist": "梁静茹", "style": "流行", "style2": "伤感"},
+  {"name": "慢慢喜欢你", "artist": "莫文蔚", "style": "流行", "style2": "甜歌"},
+  {"name": "东京不太热", "artist": "封茗囧菌", "style": "流行", "style2": "甜歌"},
+  {"name": "人美路子野", "artist": "音阙诗听", "style": "流行", "style2": "国风"},
+  {"name": "如果没有你", "artist": "莫文蔚", "style": "流行", "style2": "抒情"},
+  {"name": "只是太爱你", "artist": "张敬轩", "style": "流行", "style2": "抒情"},
+  {"name": "在夜里跳舞", "artist": "单依纯", "style": "流行", "style2": "抒情"},
+  {"name": "Letting Go", "artist": "蔡健雅", "style": "流行", "style2": "抒情"},
+  {"name": "生生世世爱", "artist": "吴雨霏", "style": "流行", "style2": "国风"},
+  {"name": "下一个天亮", "artist": "郭静", "style": "流行", "style2": "抒情"},
+  {"name": "如果爱忘了", "artist": "汪苏泷", "style": "流行", "style2": "抒情"},
+  {"name": "想念拟人化", "artist": "孟慧圆", "style": "流行", "style2": "抒情"},
+  {"name": "一直很安静", "artist": "阿桑", "style": "流行", "style2": "伤感"},
+  {"name": "雨过后的风景", "artist": "蔡诗芸", "style": "流行", "style2": "抒情"},
+  {"name": "永不失联的爱", "artist": "单依纯", "style": "流行", "style2": "伤感"},
+  {"name": "说好的幸福呢", "artist": "周杰伦", "style": "流行", "style2": "伤感"},
+  {"name": "魔鬼中的天使", "artist": "田馥甄", "style": "流行", "style2": "抒情"},
+  {"name": "流着泪说分手", "artist": "金志文", "style": "流行", "style2": "伤感"},
+  {"name": "阿拉斯加海湾", "artist": "蓝心羽", "style": "流行", "style2": "伤感"},
+  {"name": "那女孩对我说", "artist": "Uu", "style": "流行", "style2": "抒情"},
+  {"name": "少女作妖日记", "artist": "纳豆nado", "style": "流行", "style2": "甜歌"},
+  {"name": "无人知晓的我", "artist": "黄丽玲", "style": "流行", "style2": "伤感"},
+  {"name": "亲爱的，那不是爱情", "artist": "张韶涵", "style": "流行", "style2": "抒情"},
+  {"name": "你不知道的事", "artist": "王力宏", "style": "流行", "style2": "抒情"},
+  {"name": "wonderful u", "artist": "AGA", "style": "流行", "style2": "抒情"},
+  {"name": "这世界那么多人", "artist": "莫文蔚", "style": "流行", "style2": "抒情"},
+  {"name": "我要我们在一起", "artist": "范晓萱", "style": "流行", "style2": "抒情"},
+  {"name": "多远都要在一起", "artist": "邓紫棋", "style": "流行", "style2": "抒情"},
+  {"name": "听见下雨的声音", "artist": "周杰伦", "style": "流行", "style2": "抒情"},
+  {"name": "就让这大雨全都落下", "artist": "容祖儿", "style": "流行", "style2": "伤感"},
+  {"name": "在加纳共和国离婚", "artist": "菲道尔 DIOR大颖", "style": "流行", "style2": "伤感"},
+  {"name": "刻在我心底的名字", "artist": "卢广仲", "style": "流行", "style2": "抒情"},
+  {"name": "好想爱这个世界啊", "artist": "华晨宇", "style": "流行", "style2": "伤感"},
+  {"name": "给我一个理由忘记", "artist": "黄丽玲", "style": "流行", "style2": "伤感"},
+  {"name": "爱我不要丢下我", "artist": "王思思", "style": "流行", "style2": "伤感"},
+  {"name": "我喜欢上你时的内心活动", "artist": "陈绮贞", "style": "流行", "style2": "甜歌"},
+  {"name": "我在人民广场吃炸鸡", "artist": "阿肆", "style": "流行", "style2": "甜歌"},
+  {"name": "一个人想着一个人", "artist": "曾沛慈", "style": "流行", "style2": "伤感"},
+  {"name": "若", "artist": "金玟岐", "style": "古风", "style2": "国风"},
+  {"name": "大鱼", "artist": "周深", "style": "古风", "style2": "国风"},
+  {"name": "参商", "artist": "不才", "style": "古风", "style2": "国风"},
+  {"name": "故梦", "artist": "双笙", "style": "古风", "style2": "国风"},
+  {"name": "下山", "artist": "徐泽", "style": "古风", "style2": "国风"},
+  {"name": "芊芊", "artist": "回音哥", "style": "古风", "style2": "国风"},
+  {"name": "昔言", "artist": "HITA", "style": "古风", "style2": "国风"},
+  {"name": "星河叹", "artist": "黄龄", "style": "古风", "style2": "国风"},
+  {"name": "沈园外", "artist": "阿YueYue", "style": "古风", "style2": "国风"},
+  {"name": "云与海", "artist": "阿YueYue", "style": "古风", "style2": "国风"},
+  {"name": "广寒宫", "artist": "丸子呦", "style": "古风", "style2": "国风"},
+  {"name": "牵丝戏", "artist": "银临 / Aki阿杰", "style": "古风", "style2": "国风"},
+  {"name": "红昭愿", "artist": "音阙诗听", "style": "古风", "style2": "国风"},
+  {"name": "眉间雪", "artist": "HITA", "style": "古风", "style2": "国风"},
+  {"name": "多情种", "artist": "胡杨林", "style": "古风", "style2": "国风"},
+  {"name": "虞美人", "artist": "熙宝", "style": "古风", "style2": "国风"},
+  {"name": "繁华梦", "artist": "黄龄", "style": "古风", "style2": "国风"},
+  {"name": "九张机", "artist": "叶炫清", "style": "古风", "style2": "国风"},
+  {"name": "无情画", "artist": "王唯旖", "style": "古风", "style2": "国风"},
+  {"name": "壁上观", "artist": "鞠婧祎", "style": "古风", "style2": "国风"},
+  {"name": "此生不换", "artist": "青鸟飞鱼", "style": "古风", "style2": "国风"},
+  {"name": "人间白首", "artist": "呦猫UNEKO", "style": "古风", "style2": "国风"},
+  {"name": "一生等你", "artist": "袁娅维", "style": "古风", "style2": "国风"},
+  {"name": "棠梨煎雪", "artist": "银临", "style": "古风", "style2": "国风"},
+  {"name": "腐草为萤", "artist": "银临", "style": "古风", "style2": "国风"},
+  {"name": "浮生未歇", "artist": "音频怪物", "style": "古风", "style2": "国风"},
+  {"name": "十三月凉", "artist": "不才", "style": "古风", "style2": "国风"},
+  {"name": "吹梦到西洲", "artist": "黄诗扶", "style": "古风", "style2": "国风"},
+  {"name": "化身孤岛的鲸", "artist": "周深", "style": "古风", "style2": "国风"},
+  {"name": "我的一个道姑朋友", "artist": "双笙", "style": "古风", "style2": "国风"},
+  {"name": "孤雏", "artist": "AGA", "style": "粤语", "style2": "抒情"},
+  {"name": "大哥", "artist": "卫兰", "style": "粤语", "style2": "抒情"},
+  {"name": "够钟", "artist": "周柏豪", "style": "粤语", "style2": "抒情"},
+  {"name": "蜚蜚", "artist": "陈僖仪", "style": "粤语", "style2": "伤感"},
+  {"name": "梦伴", "artist": "李悦君", "style": "粤语", "style2": "抒情"},
+  {"name": "瓢雪", "artist": "陈慧娴", "style": "粤语", "style2": "抒情"},
+  {"name": "单车", "artist": "陈奕迅", "style": "粤语", "style2": "抒情"},
+  {"name": "最爱", "artist": "周慧敏", "style": "粤语", "style2": "抒情"},
+  {"name": "初恋", "artist": "莫文蔚", "style": "粤语", "style2": "抒情"},
+  {"name": "大地", "artist": "beyond", "style": "粤语", "style2": "抒情"},
+  {"name": "情人", "artist": "beyond", "style": "粤语", "style2": "抒情"},
+  {"name": "无赖", "artist": "郑中基", "style": "粤语", "style2": "抒情"},
+  {"name": "处处吻", "artist": "杨千嬅", "style": "粤语", "style2": "抒情"},
+  {"name": "喜帖街", "artist": "谢安琪", "style": "粤语", "style2": "伤感"},
+  {"name": "吴哥窟", "artist": "吴雨霏", "style": "粤语", "style2": "抒情"},
+  {"name": "野孩子", "artist": "杨千嬅", "style": "粤语", "style2": "抒情"},
+  {"name": "喜欢你", "artist": "邓紫棋", "style": "粤语", "style2": "抒情"},
+  {"name": "李香兰", "artist": "张学友", "style": "粤语", "style2": "抒情"},
+  {"name": "电灯胆", "artist": "邓丽欣", "style": "粤语", "style2": "伤感"},
+  {"name": "钟无艳", "artist": "谢安琪", "style": "粤语", "style2": "伤感"},
+  {"name": "红茶馆", "artist": "陈慧娴", "style": "粤语", "style2": "抒情"},
+  {"name": "归来吧", "artist": "陈慧娴", "style": "粤语", "style2": "抒情"},
+  {"name": "当年情", "artist": "张国荣", "style": "粤语", "style2": "抒情"},
+  {"name": "爱与诚", "artist": "古巨基", "style": "粤语", "style2": "抒情"},
+  {"name": "一格格", "artist": "卫兰", "style": "粤语", "style2": "抒情"},
+  {"name": "戒不掉", "artist": "欧阳耀莹", "style": "粤语", "style2": "抒情"},
+  {"name": "冷雨夜", "artist": "beyond", "style": "粤语", "style2": "抒情"},
+  {"name": "越难越爱", "artist": "吴若希", "style": "粤语", "style2": "抒情"},
+  {"name": "一生所爱", "artist": "莫文蔚", "style": "粤语", "style2": "抒情"},
+  {"name": "你瞒我瞒", "artist": "周柏豪", "style": "粤语", "style2": "伤感"},
+  {"name": "富士山下", "artist": "陈奕迅", "style": "粤语", "style2": "抒情"},
+  {"name": "大城小事", "artist": "杨千嬅", "style": "粤语", "style2": "抒情"},
+  {"name": "好心分手", "artist": "卢巧音", "style": "粤语", "style2": "伤感"},
+  {"name": "自作多情", "artist": "周慧敏", "style": "粤语", "style2": "抒情"},
+  {"name": "千千阙歌", "artist": "陈慧娴", "style": "粤语", "style2": "抒情"},
+  {"name": "只爱西经", "artist": "洪楗华", "style": "粤语", "style2": "抒情"},
+  {"name": "明年今日", "artist": "陈奕迅", "style": "粤语", "style2": "伤感"},
+  {"name": "友情岁月", "artist": "beyond", "style": "粤语", "style2": "抒情"},
+  {"name": "不该用情", "artist": "阿梨粤", "style": "粤语", "style2": "抒情"},
+  {"name": "真的爱你", "artist": "beyond", "style": "粤语", "style2": "抒情"},
+  {"name": "我结婚了", "artist": "钟嘉欣", "style": "粤语", "style2": "抒情"},
+  {"name": "月半小夜曲", "artist": "李克勤", "style": "粤语", "style2": "抒情"},
+  {"name": "漫步人生路", "artist": "邓丽君", "style": "粤语", "style2": "抒情"},
+  {"name": "My Cookie Can", "artist": "卫兰", "style": "粤语", "style2": "甜歌"},
+  {"name": "痴心换情深", "artist": "周慧敏", "style": "粤语", "style2": "抒情"},
+  {"name": "分分钟需要你", "artist": "林忆莲", "style": "粤语", "style2": "抒情"},
+  {"name": "可惜我是水瓶座", "artist": "杨千嬅", "style": "粤语", "style2": "伤感"},
+  {"name": "Lonely Christmas", "artist": "陈奕迅", "style": "粤语", "style2": "抒情"},
+  {"name": "爱与痛的边缘", "artist": "王菲", "style": "粤语", "style2": "抒情"},
+  {"name": "心做し", "artist": "", "style": "外语", "style2": "伤感"},
+  {"name": "暁の車", "artist": "", "style": "外语", "style2": "伤感"},
+  {"name": "雪の華", "artist": "", "style": "外语", "style2": "抒情"},
+  {"name": "エウテルペ", "artist": "罪恶王冠", "style": "外语", "style2": "伤感"},
+  {"name": "Departures ～あなたにおくるアイの歌～", "artist": "罪恶王冠", "style": "外语", "style2": "伤感"},
+  {"name": "いのちの名前", "artist": "千与千寻", "style": "外语", "style2": "抒情"},
+  {"name": "いつも何度でも", "artist": "千与千寻", "style": "外语", "style2": "抒情"},
+  {"name": "扉をあけて", "artist": "百变小樱", "style": "外语", "style2": "甜歌"},
+  {"name": "夜の歌", "artist": "百变小樱", "style": "外语", "style2": "抒情"},
+  {"name": "unravel", "artist": "东京喰种", "style": "外语", "style2": "伤感"},
+  {"name": "GLASSY SKY", "artist": "东京喰种", "style": "外语", "style2": "伤感"},
+  {"name": "butter-fly", "artist": "数码宝贝", "style": "外语", "style2": "甜歌"},
+  {"name": "君が好きだと叫びたい", "artist": "灌篮高手", "style": "外语", "style2": "甜歌"},
+  {"name": "ブルーバード", "artist": "青鸟", "style": "外语", "style2": "甜歌"},
+  {"name": "愛してる", "artist": "我爱你", "style": "外语", "style2": "伤感"},
+  {"name": "恋愛サーキュレーション", "artist": "恋爱循环", "style": "外语", "style2": "甜歌"},
+  {"name": "secret base ~君がくれたもの~", "artist": "闻未花名", "style": "外语", "style2": "伤感"},
+  {"name": "aLIEz", "artist": "核爆神曲", "style": "外语", "style2": "伤感"},
+  {"name": "独りんぼエンヴィー", "artist": "子然妒火", "style": "外语", "style2": "伤感"},
+  {"name": "竈門炭治郎のうた", "artist": "鬼灭之刃", "style": "外语", "style2": "伤感"},
+  {"name": "真夜中のドア - Stay With Me", "artist": "", "style": "外语", "style2": "甜歌"},
+];
+/* =====================================================================
+   3. 状态与工具
+   ===================================================================== */
+const STORAGE_KEY = 'songsheet.v2';
+const FAV_KEY = 'songsheet.favs';
+const HIS_KEY = 'songsheet.history';
+let SONGS = [];
+let activeTag = '全部';
+let keyword = '';
+let FAVS = new Set();
+let HISTORY = [];
+let onlyFav = false;
+
+function readJSON(key, dflt){
+  try{
+    const v = JSON.parse(localStorage.getItem(key) || 'null');
+    return v == null ? dflt : v;
+  }catch(e){ return dflt; }
+}
+function writeJSON(key, val){
+  try{ localStorage.setItem(key, JSON.stringify(val)); }catch(e){}
+}
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  return n;
+};
+
+function splitTags(...fields){
+  return fields
+    .join('/')
+    .split(/[\/、,，]/)
+    .map(s => s.trim())
+    .filter(Boolean);
+}
+
+function normalize(rows){
+  return rows
+    .map(r => {
+      const name = String(r.name || '').trim();
+      const artist = String(r.artist || '').trim();
+      return {
+        name,
+        artist,
+        style: String(r.style || '').trim(),
+        style2: String(r.style2 || '').trim()
+      };
+    })
+    .filter(s => s.name)
+    .map(s => ({
+      ...s,
+      tags: splitTags(s.style, s.style2)
+    }));
+}
+
+function toast(msg){
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('show'), 1700);
+}
+
+function copyText(text){
+  const done = () => toast('已复制：' + text);
+  const fail = () => toast('复制失败，请长按选择');
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done).catch(fail);
+    return;
+  }
+  const ta = el('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try{ document.execCommand('copy'); done(); }catch(e){ fail(); }
+  document.body.removeChild(ta);
+}
+
+/* =====================================================================
+   4. 数据装载
+   ===================================================================== */
+function loadFromStorage(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr) || !arr.length) return null;
+    const list = normalize(arr);
+    /* 兼容老缓存：如果存下来的数据大多只有一个曲风，就丢弃它，避免整站只剩一个标签 */
+    const two = list.filter(x => (x.tags || []).length >= 2).length;
+    if (!two || two / list.length < 0.6){
+      try{ localStorage.removeItem(STORAGE_KEY); }catch(e){}
+      return null;
+    }
+    return list;
+  }catch(e){
+    return null;
+  }
+}
+
+function saveToStorage(list){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); }catch(e){}
+}
+
+/* ---- 点歌：免注册频道优先，其次自建数据库，都没有就退回复制文案 ---- */
+let pickingSong = null;
+let sending = false;
+
+function backendCfg(){
+  let saved = {};
+  try{ saved = JSON.parse(localStorage.getItem('songsheet.backend') || '{}') || {}; }catch(e){ saved = {}; }
+  const b = CONFIG.backend || {};
+  const pick = (k, dflt) => (saved[k] !== undefined ? saved[k] : (b[k] !== undefined ? b[k] : dflt));
+  return {
+    ntfyTopic: pick('ntfyTopic', ''),
+    url: pick('url', ''),
+    anonKey: pick('anonKey', ''),
+    table: pick('table', 'picks')
+  };
+}
+
+function saveBackendCfg(patch){
+  let saved = {};
+  try{ saved = JSON.parse(localStorage.getItem('songsheet.backend') || '{}') || {}; }catch(e){ saved = {}; }
+  Object.assign(saved, patch);
+  localStorage.setItem('songsheet.backend', JSON.stringify(saved));
+}
+
+function backendMode(){
+  const b = backendCfg();
+  if (b.url && b.anonKey) return 'supabase';
+  if (b.ntfyTopic) return 'ntfy';
+  return 'off';
+}
+
+function channelUrl(suffix){
+  return 'https://ntfy.sh/' + encodeURIComponent(backendCfg().ntfyTopic) + (suffix || '');
+}
+
+function dbUrl(query){
+  const b = backendCfg();
+  return b.url.replace(/\/+$/, '') + '/rest/v1/' + (b.table || 'picks') + (query || '');
+}
+
+function dbHeaders(){
+  const b = backendCfg();
+  const key = b.anonKey;
+  const h = { 'apikey': key, 'Content-Type': 'application/json' };
+  // 新版 key（sb_publishable_…）不是 JWT，放 Bearer 会 401，只走 apikey 头
+  if (!/^sb_/.test(key)) h['Authorization'] = 'Bearer ' + key;
+  return h;
+}
+
+function setNoteMsg(text, kind){
+  const box = $('mNoteMsg');
+  box.textContent = text || '';
+  const cls = kind === true || kind === 'err' ? ' err' : (kind === 'ok' ? ' ok' : '');
+  box.className = 'm-note' + cls;
+}
+
+function openPick(song){
+  pickingSong = song;
+  $('mSong').textContent = song.name;
+  $('mArtist').textContent = song.artist || '歌手待补充';
+  $('mNote').value = '';
+  $('mText').value = '【点歌】' + song.name + (song.artist ? ' — ' + song.artist : '');
+  setNoteMsg('');
+
+  const online = backendMode() !== 'off';
+  $('mNote').style.display = online ? 'block' : 'none';
+  $('mText').style.display = online ? 'none' : 'block';
+  $('mSend').style.display = online ? 'block' : 'none';
+  $('mCopy').style.display = online ? 'none' : 'block';
+  $('mShare').style.display = online ? 'none' : 'block';
+
+  $('mSend').textContent = '点这首';
+  $('mSend').classList.remove('done');
+  $('mSend').disabled = false;
+  $('pickModal').classList.add('show');
+}
+
+function closePick(){
+  $('pickModal').classList.remove('show');
+}
+
+async function sendPick(){
+  if (!pickingSong || sending) return;
+  const last = Number(localStorage.getItem('songsheet.lastPick') || 0);
+  if (Date.now() - last < 500){
+    setNoteMsg('点太快了，等一下再点', true);
+    return;
+  }
+  sending = true;
+  let ok = false;
+  $('mSend').textContent = '发送中…';
+  $('mSend').classList.remove('done');
+  setNoteMsg('');
+
+  const payload = {
+    song: pickingSong.name,
+    artist: pickingSong.artist || '',
+    note: $('mNote').value.trim()
+  };
+
+  try{
+    let resp;
+    if (backendMode() === 'ntfy'){
+      resp = await fetch(channelUrl(), {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+    }else{
+      resp = await fetch(dbUrl(), {
+        method: 'POST',
+        headers: { ...dbHeaders(), 'Prefer': 'return=minimal' },
+        body: JSON.stringify(payload)
+      });
+    }
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    try{ localStorage.setItem('songsheet.lastPick', String(Date.now())); }catch(e){}
+    ok = true;
+    setNoteMsg('');
+    $('mSend').textContent = 'kira收到啦';
+    $('mSend').classList.add('done');
+    setTimeout(closePick, 1200);
+  }catch(err){
+    setNoteMsg('没发出去，先复制文案发给他吧', true);
+    $('mText').style.display = 'block';
+    $('mCopy').style.display = 'block';
+    $('mShare').style.display = 'block';
+  }
+  if (!ok) $('mSend').textContent = '点这首';
+  sending = false;
+}
+
+async function loadFromServer(){
+  if (!CONFIG.readExcelFromServer) return null;
+  if (location.protocol === 'file:') return null;
+  if (typeof XLSX === 'undefined') return null;
+  try{
+    const resp = await fetch('songs.xlsx', { cache: 'no-store' });
+    if (!resp.ok) return null;
+    const buf = await resp.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array' });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+    const list = normalize(rows.map(r => ({
+      name: r['歌名'] ?? r['name'],
+      artist: r['歌手'] ?? r['artist'],
+      style: r['风格'] ?? r['style'],
+      style2: r['风格2'] ?? r['style2'] ?? r['tag']
+    })));
+    return list.length ? list : null;
+  }catch(e){
+    return null;
+  }
+}
+
+/* =====================================================================
+   5. 渲染
+   ===================================================================== */
+const HIDDEN_TAGS = new Set(['经典', '动漫', '民谣', '治愈', '摇滚', '剧情', '日语']);
+
+/* 筛选条固定就这 9 个，顺序写死，不随数据变化 */
+const FIXED_TAGS = ['全部', '流行', '粤语', '古风', '外语', '抒情', '伤感', '国风', '甜歌'];
+
+function allTags(){
+  const map = new Map();
+  SONGS.forEach(s => (s.tags || []).forEach(t => {
+    if (t && !HIDDEN_TAGS.has(t)) map.set(t, (map.get(t) || 0) + 1);
+  }));
+  const MAIN = ['流行', '粤语', '古风', '外语'];
+  return [...map.entries()].sort((a, b) => {
+    const ai = MAIN.indexOf(a[0]), bi = MAIN.indexOf(b[0]);
+    if (ai !== bi) return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+    return b[1] - a[1];
+  });
+}
+
+function renderChips(){
+  const box = $('chips');
+  box.innerHTML = '';
+  const counts = new Map(allTags());
+  const entries = FIXED_TAGS.map(t => [t, t === '全部' ? SONGS.length : (counts.get(t) || 0)]);
+  entries.forEach(([tag, count]) => {
+    const btn = el('button', 'chip' + (tag === activeTag ? ' on' : ''));
+    btn.type = 'button';
+    const label = el('span');
+    label.textContent = tag;
+    const num = el('em');
+    num.textContent = count;
+    btn.appendChild(label);
+    btn.appendChild(num);
+    btn.onclick = () => {
+      activeTag = tag;
+      renderChips();
+      renderList();
+    };
+    box.appendChild(btn);
+  });
+  updateChipsEdge();
+  // 让选中的曲风尽量完整露出
+  const on = box.querySelector('.chip.on');
+  if (on && box.scrollWidth > box.clientWidth) {
+    const left = on.offsetLeft - 8;
+    const right = on.offsetLeft + on.offsetWidth + 8;
+    if (left < box.scrollLeft) box.scrollTo({left, behavior:'smooth'});
+    else if (right > box.scrollLeft + box.clientWidth) box.scrollTo({left: right - box.clientWidth, behavior:'smooth'});
+  }
+}
+
+function updateChipsEdge(){
+  const box = $('chips'), wrap = $('chipsWrap');
+  if (!box || !wrap) return;
+  const atEnd = box.scrollLeft + box.clientWidth >= box.scrollWidth - 2;
+  wrap.classList.toggle('at-end', atEnd);
+  wrap.classList.toggle('has-left', box.scrollLeft > 2);
+}
+
+function setupChipsScroll(){
+  const box = $('chips');
+  if (!box) return;
+  box.addEventListener('scroll', updateChipsEdge, {passive:true});
+  // 鼠标拖拽横向滑动（未产生位移时不拦截点击）
+  let down = false, startX = 0, startLeft = 0, moved = 0;
+  const THRESHOLD = 4;
+  box.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    down = true; moved = 0; startX = e.clientX; startLeft = box.scrollLeft;
+  });
+  box.addEventListener('pointermove', e => {
+    if (!down) return;
+    const dx = e.clientX - startX;
+    moved = Math.abs(dx);
+    if (moved > THRESHOLD) {
+      box.classList.add('dragging');
+      box.scrollLeft = startLeft - dx;
+    }
+  });
+  const end = () => { down = false; box.classList.remove('dragging'); };
+  box.addEventListener('pointerleave', end);
+  window.addEventListener('pointerup', end);
+  // 真正拖动过就吞掉这一次 click
+  box.addEventListener('click', e => {
+    if (moved > THRESHOLD) { e.stopPropagation(); e.preventDefault(); moved = 0; }
+  }, true);
+  // 滚轮转横向
+  box.addEventListener('wheel', e => {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    if (box.scrollWidth <= box.clientWidth) return;
+    e.preventDefault();
+    box.scrollLeft += e.deltaY;
+  }, {passive:false});
+}
+
+function filtered(){
+  const kw = keyword.trim().toLowerCase();
+  return SONGS.filter(s => {
+    const hitTag = activeTag === '全部' || (s.tags || []).includes(activeTag);
+    const hitKw = !kw ||
+      s.name.toLowerCase().includes(kw) ||
+      (s.artist || '').toLowerCase().includes(kw);
+    const hitFav = true;   // 收藏的歌依然留在主歌单里
+    return hitTag && hitKw && hitFav;
+  }).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'));
+}
+
+function buildRow(song, i){
+  const row = el('div', 'song' + (FAVS.has(song.name) ? ' is-fav' : ''));
+  row.title = song.name + (song.artist ? ' — ' + song.artist : '') + ((song.tags || []).length > 1 ? ' · ' + song.tags.join(' / ') : '');
+  row.style.animationDelay = Math.min(i, 22) * 12 + 'ms';
+
+  const idx = el('span', 'idx');
+  idx.textContent = String(i + 1).padStart(2, '0');
+
+  const info = el('div', 'info');
+  const nameLine = el('div', 'name-line');
+  const name = el('span', 'sname');
+  name.textContent = song.name;
+  nameLine.appendChild(name);
+
+  const stags = el('div', 'stags');
+  (song.tags || []).slice(0, 2).forEach((t, ti) => {
+    const tag = el('span', ti === 0 ? 'tag dark' : 'tag');
+    tag.textContent = t;
+    stags.appendChild(tag);
+  });
+  nameLine.appendChild(stags);
+
+  const artist = el('span', 'sartist');
+  artist.textContent = song.artist || '歌手待补充';
+  info.appendChild(nameLine);
+  info.appendChild(artist);
+
+
+  const fav = el('span', 'fav-btn' + (FAVS.has(song.name) ? ' on' : ''));
+  fav.textContent = FAVS.has(song.name) ? '♥' : '♡';
+  fav.title = '收藏';
+  fav.onclick = ev => {
+    ev.stopPropagation();
+    toggleFav(song);
+  };
+
+  const pick = el('span', 'pick');
+  pick.textContent = '点歌';
+  pick.onclick = ev => {
+    ev.stopPropagation();
+    openPick(song);
+  };
+
+  row.appendChild(idx);
+  row.appendChild(info);
+  row.appendChild(fav);
+  row.appendChild(pick);
+  row.onclick = () => copyText(song.name);
+  return row;
+}
+
+function renderFavCard(){
+  const box = $('favList');
+  if (!box) return;
+  const favSongs = SONGS.filter(s => FAVS.has(s.name));
+  $('favCardCount').textContent = favSongs.length + ' 首';
+  box.innerHTML = '';
+
+  if (!favSongs.length){
+    const e = el('div', 'fav-empty');
+    e.textContent = '还没有收藏。点下面任意一首右边的 ♡，它就会出现在这里。';
+    box.appendChild(e);
+    return;
+  }
+
+  favSongs.forEach(song => {
+    const row = el('div', 'fav-item');
+
+    const h = el('span', 'h');
+    h.textContent = '♥';
+    h.title = '取消收藏';
+    h.onclick = () => toggleFav(song);
+
+    const n = el('span', 'n');
+    n.textContent = song.name;
+
+    const st = el('span', 'stags');
+    (song.tags || []).slice(0, 2).forEach((t, ti) => {
+      const tag = el('span', ti === 0 ? 'tag dark' : 'tag');
+      tag.textContent = t;
+      st.appendChild(tag);
+    });
+
+    const p = el('button', 'p');
+    p.type = 'button';
+    p.textContent = '点歌';
+    p.onclick = () => openPick(song);
+
+    row.appendChild(h);
+    row.appendChild(n);
+    row.appendChild(st);
+    row.appendChild(p);
+    box.appendChild(row);
+  });
+}
+
+function toggleFav(song){
+  const page = $('favPage');
+  const keepScroll = page && page.classList.contains('show') ? page.scrollTop : 0;
+  if (FAVS.has(song.name)) FAVS.delete(song.name);
+  else FAVS.add(song.name);
+  writeJSON(FAV_KEY, [...FAVS]);
+  updateFavCount();
+  renderFavCard();
+  renderList();
+  if (page && page.classList.contains('show')) page.scrollTop = keepScroll;
+  toast(FAVS.has(song.name) ? '已收藏 · ' + song.name : '已取消收藏');
+}
+
+function updateFavCount(){
+  const n = $('favCount');
+  if (n) n.textContent = FAVS.size;
+  const m = $('favCountMini');
+  if (m) m.textContent = FAVS.size;
+  const h = $('favHeart');
+  if (h) h.textContent = FAVS.size ? '♥' : '♡';
+  const b = $('favBtn');
+  if (b) b.classList.toggle('on', FAVS.size > 0);
+}
+
+function renderHistory(){
+  const box = $('hisRow');
+  box.innerHTML = '';
+  if (!HISTORY.length){
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  const label = el('span', 'his-label');
+  label.textContent = '最近搜过';
+  box.appendChild(label);
+  HISTORY.forEach(term => {
+    const item = el('span', 'his-item');
+
+    const b = el('button', 'his-chip');
+    b.type = 'button';
+    b.textContent = term;
+    b.title = term;
+    b.onclick = () => {
+      keyword = term;
+      $('searchInput').value = term;
+      $('clearBtn').style.display = 'block';
+      renderList();
+    };
+    item.appendChild(b);
+
+    const del = el('button', 'his-del');
+    del.type = 'button';
+    del.textContent = '✕';
+    del.title = '删除这条记录';
+    del.setAttribute('aria-label', '删除搜索记录：' + term);
+    del.onclick = ev => {
+      ev.stopPropagation();
+      HISTORY = HISTORY.filter(t => t !== term);
+      writeJSON(HIS_KEY, HISTORY);
+      renderHistory();
+    };
+    item.appendChild(del);
+
+    box.appendChild(item);
+  });
+  const clear = el('button', 'his-clear');
+  clear.type = 'button';
+  clear.textContent = '清除';
+  clear.onclick = () => {
+    HISTORY = [];
+    writeJSON(HIS_KEY, HISTORY);
+    renderHistory();
+  };
+  box.appendChild(clear);
+}
+
+function rememberSearch(term){
+  term = (term || '').trim();
+  if (!term) return;
+  HISTORY = [term, ...HISTORY.filter(t => t !== term)].slice(0, 8);
+  writeJSON(HIS_KEY, HISTORY);
+  renderHistory();
+}
+
+function renderList(){
+  const list = filtered();
+  const box = $('songList');
+  box.innerHTML = '';
+
+  const conds = [];
+  if (keyword.trim()) conds.push('“' + keyword.trim() + '”');
+  if (activeTag !== '全部') conds.push(activeTag);
+  if (onlyFav) conds.push('收藏');
+  $('resultCount').textContent = conds.length
+    ? conds.join(' · ') + ' → ' + list.length + ' 首 / 共 ' + SONGS.length + ' 首'
+    : '共 ' + SONGS.length + ' 首 · 双曲风 ✓ · 点歌名复制';
+
+  if (!list.length){
+    const empty = el('div', 'empty-msg');
+    empty.textContent = onlyFav && !FAVS.size
+      ? '还没有收藏的歌\n点每行右边的小心心，就收进这里'
+      : '没有找到对得上的歌\n换个关键词，或者去掉筛选';
+    empty.style.whiteSpace = 'pre-line';
+    box.appendChild(empty);
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+
+  list.forEach((song, i) => frag.appendChild(buildRow(song, i)));
+
+  box.appendChild(frag);
+}
+
+function renderAll(){
+  FAVS = new Set(readJSON(FAV_KEY, []));
+  HISTORY = readJSON(HIS_KEY, []);
+  updateFavCount();
+  renderFavCard();
+  renderHistory();
+  $('songCount').textContent = SONGS.length;
+  $('siteName').textContent = CONFIG.siteName;
+  $('tagline').textContent = CONFIG.tagline;
+  $('foot').textContent = CONFIG.footer;
+  renderChips();
+  renderList();
+}
+
+/* =====================================================================
+   6. 交互
+   ===================================================================== */
+$('searchInput').addEventListener('input', e => {
+  keyword = e.target.value;
+  $('clearBtn').style.display = keyword ? 'block' : 'none';
+  renderList();
+});
+
+$('clearBtn').addEventListener('click', () => {
+  keyword = '';
+  $('searchInput').value = '';
+  $('clearBtn').style.display = 'none';
+  renderList();
+  $('searchInput').focus();
+});
+
+$('randomBtn').addEventListener('click', () => {
+  const pool = filtered().length ? filtered() : SONGS;
+  if (!pool.length) return;
+  const song = pool[Math.floor(Math.random() * pool.length)];
+  const box = $('randomResult');
+  box.classList.remove('show');
+  void box.offsetWidth;
+  box.innerHTML = '';
+
+  const name = el('div', 'rname');
+  name.textContent = song.name;
+  const meta = el('div', 'rmeta');
+  meta.textContent = song.artist || '歌手待补充';
+  const tags = el('div');
+  tags.style.display = 'flex';
+  tags.style.gap = '5px';
+  tags.style.justifyContent = 'center';
+  (song.tags || []).forEach((t, k) => {
+    const tag = el('span', 'tag' + (k === 0 ? ' dark' : ''));
+    tag.textContent = t;
+    tags.appendChild(tag);
+  });
+  const tip = el('div', 'rtip');
+  tip.textContent = '点一下卡片，复制歌名';
+
+  box.appendChild(name);
+  box.appendChild(meta);
+  box.appendChild(tags);
+  box.appendChild(tip);
+  box.style.cursor = 'pointer';
+  box.onclick = () => copyText(song.name);
+  box.classList.add('show');
+});
+
+/* ---- 收藏 / 分组 ---- */
+function openFavPage(){
+  renderFavCard();
+  const p = $('favPage');
+  p.classList.add('show');
+  p.setAttribute('aria-hidden', 'false');
+  p.scrollTop = 0;
+  document.body.style.overflow = 'hidden';
+}
+
+function closeFavPage(){
+  const p = $('favPage');
+  p.classList.remove('show');
+  p.setAttribute('aria-hidden', 'true');
+  document.body.style.overflow = '';
+}
+
+$('favBtn').addEventListener('click', openFavPage);
+$('favBack').addEventListener('click', closeFavPage);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('favPage').classList.contains('show')) closeFavPage();
+});
+
+/* ---- 搜索历史 ---- */
+$('searchInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') rememberSearch(keyword);
+});
+$('searchInput').addEventListener('blur', () => rememberSearch(keyword));
+
+/* 点历史按钮时阻止输入框失焦：否则 blur 会重绘历史行，把正在点的按钮replace掉，点击丢失 */
+$('hisRow').addEventListener('mousedown', e => {
+  if (e.target.closest('button')) e.preventDefault();
+});
+
+/* ---- 键盘快捷键 ---- */
+document.addEventListener('keydown', e => {
+  const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+  if (e.key === '/' && !typing){
+    e.preventDefault();
+    $('searchInput').focus();
+  } else if (e.key === 'Escape' && typing){
+    $('clearBtn').click();
+    document.activeElement.blur();
+  } else if ((e.key === 'r' || e.key === 'R') && !typing){
+    $('randomBtn').click();
+  }
+});
+
+/* ---- 导入 Excel ---- */
+$('fileInput').addEventListener('change', e => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  if (typeof XLSX === 'undefined'){
+    toast('表格解析库没加载成功，请检查网络');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try{
+      const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+      const list = normalize(rows.map(r => ({
+        name: r['歌名'] ?? r['name'] ?? r['曲名'],
+        artist: r['歌手'] ?? r['artist'] ?? r['演唱者'],
+        style: r['风格'] ?? r['style'] ?? r['分类'],
+        style2: r['风格2'] ?? r['style2'] ?? r['tag']
+      })));
+      if (!list.length){
+        toast('表里没读到歌名，检查一下表头');
+        return;
+      }
+      SONGS = list;
+      saveToStorage(list);
+      activeTag = '全部';
+      keyword = '';
+      $('searchInput').value = '';
+      $('clearBtn').style.display = 'none';
+      renderAll();
+      toast('已导入 ' + list.length + ' 首');
+    }catch(err){
+      toast('解析失败，确认是 xlsx 或 csv');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+  e.target.value = '';
+});
+
+/* ---- 下载表格模板 ---- */
+$('downloadBtn').addEventListener('click', () => {
+  if (typeof XLSX === 'undefined'){
+    toast('表格库没加载成功，请检查网络');
+    return;
+  }
+  const head = ['歌名', '歌手', '风格', '风格2'];
+  const body = SONGS.slice(0, 8).map(s => [s.name, s.artist, s.style, s.style2]);
+  const rows = [head, ...body];
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [{ wch: 22 }, { wch: 18 }, { wch: 10 }, { wch: 12 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '歌单');
+  XLSX.writeFile(wb, '歌单表格模板.xlsx');
+  toast('模板已下载');
+});
+
+/* ---- 清除本地改动（回到服务器上的 songs.xlsx 或示例数据） ---- */
+$('lockAdmin').addEventListener('click', () => {
+  try{ sessionStorage.removeItem('kira.admin'); }catch(e){}
+  document.body.classList.remove('is-admin');
+  const u = new URL(location.href); u.searchParams.delete('admin');
+  history.replaceState(null, '', u.toString());
+  toast('已退出管理');
+});
+
+$('resetBtn').addEventListener('click', async () => {
+  try{ localStorage.removeItem(STORAGE_KEY); }catch(e){}
+  SONGS = (await loadFromServer()) || normalize(DEMO_SONGS);
+  activeTag = '全部';
+  keyword = '';
+  $('searchInput').value = '';
+  $('clearBtn').style.display = 'none';
+  $('randomResult').classList.remove('show');
+  renderAll();
+  toast('已清除本地改动');
+});
+
+/* ---- 浮层与视图接线 ---- */
+$('pickModal').addEventListener('click', e => {
+  if (e.target.id === 'pickModal') closePick();
+});
+
+$('mSend').addEventListener('click', sendPick);
+$('mCopy').addEventListener('click', () => copyText($('mText').value));
+
+$('mShare').addEventListener('click', async () => {
+  const text = $('mText').value;
+  if (navigator.share){
+    try{ await navigator.share({ title: '点歌', text: text }); return; }catch(err){}
+  }
+  copyText(text);
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closePick();
+});
+
+/* =====================================================================
+   7. 启动
+   ===================================================================== */
+/* 防缓存：URL 上没有 v 参数时自动补一个版本键，下一次访问就会命中新缓存条目 */
+(function bust(){
+  try{
+    const u = new URL(location.href);
+    if (!u.searchParams.get('v')){
+      u.searchParams.set('v', '20261215h');
+      history.replaceState(null, '', u.toString());
+    }
+  }catch(e){}
+})();
+
+/* ===== 管理员入口：网址带 ?admin=Gound 才会出现「数据管理」 ===== */
+const ADMIN_KEY = 'Gound';
+function checkAdmin(){
+  try{
+    const p = new URLSearchParams(location.search);
+    if (p.get('admin') === ADMIN_KEY){
+      sessionStorage.setItem('kira.admin', '1');
+      return true;
+    }
+    return sessionStorage.getItem('kira.admin') === '1';
+  }catch(e){ return false; }
+}
+if (checkAdmin()) document.body.classList.add('is-admin');
+
+(async function init(){
+  setupChipsScroll();
+  SONGS = loadFromStorage() || (await loadFromServer()) || normalize(DEMO_SONGS);
+  renderAll();
+  updateChipsEdge();
+})();
+</script>
+</body>
+</html>
